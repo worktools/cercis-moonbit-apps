@@ -24,6 +24,7 @@ pub struct ServerState {
   db_mgr : @storage.AppDbManager
   blobs : @storage.BlobStore
   sealer : @core.SecretSealer
+  schedule_last_runs : Map[String, Int64]
 }
 
 ///|
@@ -46,7 +47,7 @@ pub async fn ServerState::init(
   )
   let db_mgr = @storage.AppDbManager::new("\{config.data_dir}/dbs")
   let blobs = @storage.BlobStore::new("\{config.data_dir}/blobs")
-  { config, store, db_mgr, blobs, sealer, }
+  { config, store, db_mgr, blobs, sealer, schedule_last_runs: Map([]), }
 }
 
 ///|
@@ -368,7 +369,7 @@ fn serialize_rev(state : ServerState, rev : @core.RevisionRecord) -> Json {
 }
 
 ///|
-/// Start the unified HTTP server and background 10s cron scheduler.
+/// Start the unified HTTP server and adaptive Scale-to-Zero cron scheduler.
 pub async fn serve(state : ServerState) -> Unit {
   let addr = @socket.Addr::parse(state.config.listen)
   let server = @http.Server::Server(addr, reuse_addr=true)
@@ -378,8 +379,8 @@ pub async fn serve(state : ServerState) -> Unit {
   @async.with_task_group(async fn(group) {
     group.spawn_bg(async fn() {
       while true {
-        @async.sleep(10000)
-        run_due_schedules(state)
+        let sleep_ms = run_due_schedules(state)
+        @async.sleep(sleep_ms)
       }
     })
     server.run_forever(
@@ -440,6 +441,8 @@ async fn handle_control_plane(
       "engine": "cercis-moonbit-apps",
       "base_domain": state.config.base_domain,
       "storage": "sqlite3-cow",
+      "scale_to_zero": true,
+      "wasi_mode": "on-demand-process",
     })
     return
   }
@@ -1517,8 +1520,13 @@ async fn handle_app_auth(
 }
 
 ///|
-async fn run_due_schedules(state : ServerState) -> Unit {
+/// Execute only due enabled production schedules (honoring `every_secs`, min 30s)
+/// and return an adaptive sleep duration in ms (60s when idle with no enabled schedules).
+async fn run_due_schedules(state : ServerState) -> Int32 {
+  let now = @core.now_ms()
   let apps = state.store.list_apps()
+  let mut has_enabled = false
+  let mut min_wait_ms : Int64 = 60000L
   for app in apps {
     let active_seq = match app.active_revision_seq {
       Some(s) => s
@@ -1542,7 +1550,36 @@ async fn run_due_schedules(state : ServerState) -> Unit {
               if !enabled {
                 continue
               }
+              has_enabled = true
               let name = json_str(sm, "name").unwrap_or("job")
+              let every_secs = match json_int(sm, "every_secs") {
+                Some(v) if v >= 30 => v
+                _ => 3600
+              }
+              let interval_ms = every_secs.to_int64() * 1000L
+              let key = "\{app.slug}:\{name}"
+              let due = match state.schedule_last_runs.get(key) {
+                None => true
+                Some(last) => {
+                  let elapsed = now - last
+                  if elapsed >= interval_ms {
+                    true
+                  } else {
+                    let rem = interval_ms - elapsed
+                    if rem < min_wait_ms {
+                      min_wait_ms = rem
+                    }
+                    false
+                  }
+                }
+              }
+              if !due {
+                continue
+              }
+              state.schedule_last_runs[key] = now
+              if interval_ms < min_wait_ms {
+                min_wait_ms = interval_ms
+              }
               let spath = json_str(sm, "path").unwrap_or(
                 "/_cercis/cron/\{name}",
               )
@@ -1574,5 +1611,14 @@ async fn run_due_schedules(state : ServerState) -> Unit {
         }
       _ => ()
     }
+  }
+  if !has_enabled {
+    60000
+  } else if min_wait_ms < 5000L {
+    5000
+  } else if min_wait_ms > 60000L {
+    60000
+  } else {
+    min_wait_ms.to_int()
   }
 }

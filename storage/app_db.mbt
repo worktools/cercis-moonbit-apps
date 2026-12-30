@@ -60,6 +60,8 @@ pub async fn AppDbManager::ensure_app_db(
       )
   }
   let _ = db.exec("PRAGMA journal_mode=WAL;")
+  let _ = db.exec("PRAGMA cache_size=-1000;")
+  let _ = db.exec("PRAGMA busy_timeout=3000;")
   let ddl =
     #|CREATE TABLE IF NOT EXISTS _cercis_migrations (
     #|  name TEXT PRIMARY KEY,

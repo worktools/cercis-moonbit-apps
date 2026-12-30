@@ -38,6 +38,7 @@ pub struct ServerState {
   db_mgr : @storage.AppDbManager
   blobs : @storage.BlobStore
   sealer : @core.SecretSealer
+  schedule_last_runs : Map[String, Int64]
 }
 pub fn ServerState::close(Self) -> Unit
 pub fn ServerState::format_url(Self, String?) -> String
