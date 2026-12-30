@@ -1,5 +1,8 @@
 # Architecture Guide (`cercis-moonbit-apps`)
 
+> [!NOTE]
+> **Experimental Status**: `cercis-moonbit-apps` is an experimental MoonBit 1.0 ecosystem translation created for multi-target (`native` / `js` / `wasm`) validation and container testing. The active production platform in real use is [`worktools/cercis-apps`](https://github.com/worktools/cercis-apps).
+
 `cercis-moonbit-apps` is an end-to-end pure-MoonBit 1.0 snapshot PaaS where **every revision bundles frontend static assets, a WASI backend module, and an isolated Copy-on-Write SQLite database branch**.
 
 ```mermaid

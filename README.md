@@ -5,13 +5,15 @@
 [![CI](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/ci.yml/badge.svg)](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/ci.yml)
 [![Docker Image](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/docker.yml/badge.svg)](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/docker.yml)
 [![MoonBit 1.0](https://img.shields.io/badge/MoonBit-1.0-7c3aed)](https://www.moonbitlang.com/)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+[![Status](https://img.shields.io/badge/Status-Experimental-f59e0b)](#status--production-counterpart)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+> [!IMPORTANT]
+> **Experimental Project Notice**: `cercis-moonbit-apps` is an **experimental** MoonBit 1.0 ecosystem translation and architectural exploration. It is **not** the primary production deployment—the actively used and maintained production platform is **[`worktools/cercis-apps`](https://github.com/worktools/cercis-apps)** (Rust + Calcit + UnionID + Respo). This repository exists to validate end-to-end MoonBit (`native` + `js` + `wasm`) capabilities and ships a standalone runnable Docker image (`ghcr.io/worktools/cercis-moonbit-apps`) for testing and evaluation.
 
 **Cercis MoonBit Apps** is an end-to-end **MoonBit 1.0** full-stack snapshot PaaS across all three MoonBit compilation targets (`native`, `js`, and `wasm`).
 
 Every deployed revision bundles **static frontend assets + a sandboxed WASI backend + an isolated Copy-on-Write (`CoW`) SQLite database branch** so teams and AI agents can iterate rapidly on `rev<seq>--<app>.<domain>` preview URLs and promote verified snapshots to `<app>.<domain>` with zero idle database memory overhead.
-
-> **Companion Repository**: This repository is the idiomatic pure-MoonBit counterpart to [`worktools/cercis-apps`](https://github.com/worktools/cercis-apps), packaged with its own native CLI, `respo.mbt` Web Console, Docker image (`ghcr.io/worktools/cercis-moonbit-apps`), and Kubernetes + Caddy deployment manifests.
 
 ---
 
@@ -211,4 +213,4 @@ For production wildcard DNS (`*.apps.example.com`), Caddy On-Demand TLS (`/api/v
 
 ## License
 
-Apache-2.0. See [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE).

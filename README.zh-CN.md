@@ -5,13 +5,15 @@
 [![CI](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/ci.yml/badge.svg)](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/ci.yml)
 [![Docker Image](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/docker.yml/badge.svg)](https://github.com/worktools/cercis-moonbit-apps/actions/workflows/docker.yml)
 [![MoonBit 1.0](https://img.shields.io/badge/MoonBit-1.0-7c3aed)](https://www.moonbitlang.com/)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+[![Status](https://img.shields.io/badge/Status-Experimental-f59e0b)](#项目定位说明)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+> [!IMPORTANT]
+> **实验项目声明**：`cercis-moonbit-apps` 是一个**实验性质（Experimental）**的 MoonBit 1.0 全栈生态移植与技术探索项目，**并非实际线上生产使用的主版本**。当前真正投入日常生产运行与维护的主仓库是 **[`worktools/cercis-apps`](https://github.com/worktools/cercis-apps)**（Rust + Calcit + UnionID + Respo）。本仓库用于同步验证纯 MoonBit 三端（`native` / `js` / `wasm`）全栈工程体验，并打包了可直接运行的 Docker 镜像（`ghcr.io/worktools/cercis-moonbit-apps`）供测试与评估。
 
 **Cercis MoonBit Apps** 是使用 **MoonBit 1.0** 全栈构建的快照式应用平台（Snapshot PaaS），完整覆盖 MoonBit 的三大编译目标（`native`、`js`、`wasm`）。
 
 每一次部署版本（Revision）都会将**前端静态资源 + WASI 沙箱后端 + 独立的写时复制（Copy-on-Write, CoW）SQLite 数据库分支**打包为一个不可变快照：开发者与 AI Agent 可以在 `rev<seq>--<app>.<domain>` 预览域名上安全验证新代码与 Schema 迁移，确认无误后一键 `promote` 切换至 `<app>.<domain>` 主版本，且空闲应用数据库 **0 内存驻留**。
-
-> **对照说明**：本仓库是 [`worktools/cercis-apps`](https://github.com/worktools/cercis-apps) 的纯 MoonBit 1.0 生态实现，遵循 MoonBit 官方工程规范（`moon.mod` / `moon.pkg`、`suberror` + `raise`、`.mbti` 接口文件、`--deny-warn` 零告警），并提供独立可运行的 Docker 镜像（`ghcr.io/worktools/cercis-moonbit-apps`）与 K8s + Caddy 部署清单。
 
 ---
 
@@ -139,4 +141,4 @@ docker run --rm -p 7900:7900 \
 
 ## 开源许可
 
-Apache-2.0，详见 [LICENSE](./LICENSE)。
+MIT License，详见 [LICENSE](./LICENSE)。

@@ -40,6 +40,12 @@ RUN ARCH="$(uname -m)" && \
 
 FROM debian:bookworm-slim AS runtime
 
+LABEL org.opencontainers.image.title="cercis-moonbit-apps" \
+      org.opencontainers.image.description="Experimental MoonBit 1.0 full-stack snapshot PaaS (production version: worktools/cercis-apps)" \
+      org.opencontainers.image.source="https://github.com/worktools/cercis-moonbit-apps" \
+      org.opencontainers.image.url="https://github.com/worktools/cercis-moonbit-apps" \
+      org.opencontainers.image.licenses="MIT"
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/*

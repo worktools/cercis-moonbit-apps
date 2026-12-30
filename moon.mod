@@ -6,11 +6,11 @@ readme = "README.md"
 
 repository = "https://github.com/worktools/cercis-moonbit-apps"
 
-license = "Apache-2.0"
+license = "MIT"
 
 keywords = [ "paas", "wasi", "sqlite", "snapshot", "cow", "moonbit" ]
 
-description = "Single-node full-stack snapshot app platform in MoonBit (Static Frontend + WASI Backend + SQLite CoW Database Branching)"
+description = "[Experimental] MoonBit 1.0 full-stack snapshot PaaS exploration (production version: worktools/cercis-apps)"
 
 preferred_target = "native"
 
