@@ -3,13 +3,70 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F44E5C" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <title>Cercis MoonBit Apps · Respo.mbt Console</title>
   <style>
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #f6f8fb; color: #0f172a; }
-    .app { max-width: 920px; margin: 0 auto; }
+    :root {
+      --bg: #f8fafd;
+      --card: #ffffff;
+      --border: #e4eaf3;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --coral: #f44e5c;
+      --coral-hover: #e13b4b;
+      --blue: #7b8cff;
+      --blue-ink: #4f46e5;
+      --blue-soft: #eef2ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 90% 6%, rgba(123, 140, 255, 0.11), transparent 34%),
+        radial-gradient(circle at 8% 92%, rgba(244, 78, 92, 0.08), transparent 34%),
+        var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+    .app { max-width: 960px; margin: 0 auto; }
+    .cercis-brand-bar {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+    }
+    .cercis-brand-bar::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--coral), var(--blue));
+    }
+    .cercis-logo-mark {
+      display: inline-block;
+      width: 34px;
+      height: 34px;
+      flex: none;
+      background: url("/favicon.svg") center / contain no-repeat;
+    }
+    .app button[class*="primary"] {
+      background-color: var(--coral) !important;
+      border-color: var(--coral) !important;
+      color: #ffffff !important;
+    }
+    .app button[class*="primary"]:hover {
+      background-color: var(--coral-hover) !important;
+      border-color: var(--coral-hover) !important;
+    }
+    .app input:focus {
+      outline: none;
+      border-color: var(--blue) !important;
+      box-shadow: 0 0 0 3px rgba(123, 140, 255, 0.2);
+    }
   </style>
 </head>
 <body>

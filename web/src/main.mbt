@@ -100,14 +100,37 @@ fn view(
     raise @node.RespoCommonError("unreachable")
   }
   let card_style = respo_style(
-    padding=Px(16),
-    border_radius=12.0,
+    padding=Px(18),
+    border_radius=16.0,
     background_color=RawString("#ffffff"),
     margin_bottom=Px(14),
   )
 
-  let header = @node.div(style=card_style, [
-    @node.h2([@node.text_node("Cercis MoonBit Apps · Respo.mbt Console")]),
+  let header = @node.div(class_name="cercis-brand-bar", style=card_style, [
+    @node.div(
+      style=respo_style(
+        display=Flex,
+        align_items=Center,
+        gap=Px(12),
+        margin_bottom=Px(6),
+      ),
+      [
+        @node.span(class_name="cercis-logo-mark", []),
+        @node.h2(style=respo_style(margin=Px(0)), [
+          @node.text_node("Cercis MoonBit Apps"),
+        ]),
+        @node.span(
+          style=respo_style(
+            padding=Px(4),
+            border_radius=999.0,
+            background_color=RawString("#eef2ff"),
+            color=RawString("#4f46e5"),
+            font_size=12U,
+          ),
+          [@node.text_node("Respo.mbt · Experimental")],
+        ),
+      ],
+    ),
     @node.div(style=respo_style(color=RawString("#475569"), font_size=13U), [
       @node.text_node(
         if store.auth_user.is_empty() {
@@ -124,11 +147,11 @@ fn view(
     if !store.notice.is_empty() {
       @node.div(
         style=respo_style(
-          margin_top=Px(8),
-          padding=Px(8),
-          border_radius=8.0,
-          background_color=RawString("#eff6ff"),
-          color=RawString("#1d4ed8"),
+          margin_top=Px(10),
+          padding=Px(10),
+          border_radius=10.0,
+          background_color=RawString("#eef2ff"),
+          color=RawString("#4f46e5"),
           font_size=13U,
         ),
         [@node.text_node(store.notice)],

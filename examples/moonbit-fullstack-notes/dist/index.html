@@ -3,19 +3,27 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F44E5C" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='44 4 470 470'%3E%3Cpath d='M62 442C112 310 190 158 286 48C298 36 322 44 320 62L306 442L238 356Z' fill='%23F44E5C'/%3E%3Cpath d='M296 442C332 348 382 250 438 180C448 168 470 176 468 194L458 442L402 384Z' fill='%237B8CFF'/%3E%3Cpath d='M452 24C466 72 466 72 514 86C466 100 466 100 452 148C438 100 438 100 390 86C438 72 438 72 452 24Z' fill='%23FACC15'/%3E%3C/svg%3E" type="image/svg+xml" />
   <title>MoonBit Full-Stack Notes · Cercis</title>
   <style>
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; padding: 24px; }
-    .card { max-width: 640px; margin: 20px auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    a.btn { padding: 6px 12px; border-radius: 8px; background: #eff6ff; color: #1d4ed8; text-decoration: none; font-size: 13px; font-weight: 600; }
-    pre { background: #f1f5f9; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12.5px; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at 88% 8%, rgba(123, 140, 255, 0.11), transparent 36%), #f8fafd; color: #0f172a; padding: 24px; min-height: 100vh; }
+    .card { max-width: 640px; margin: 20px auto; background: #fff; border: 1px solid #e4eaf3; border-radius: 18px; padding: 24px; box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05); position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #f44e5c, #7b8cff); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    a.btn { padding: 7px 14px; border-radius: 10px; background: #f44e5c; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
+    a.btn:hover { background: #e13b4b; }
+    pre { background: #f8fafc; border: 1px solid #e4eaf3; padding: 14px; border-radius: 10px; overflow: auto; font-size: 12.5px; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="row">
-      <h2 style="margin:0">MoonBit Full-Stack Notes</h2>
+      <div class="brand">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="50 8 464 464" width="28" height="28" aria-hidden="true"><path d="M 70 440 C 120 310, 196 160, 290 52 C 300 42, 318 48, 316 62 L 300 440 L 236 350 L 70 440 Z" fill="#F44E5C"/><path d="M 300 440 C 336 350, 386 254, 440 186 C 448 176, 464 182, 462 196 L 452 440 L 400 384 L 300 440 Z" fill="#7B8CFF"/><path d="M 448 40 C 458 82, 458 82, 500 92 C 458 102, 458 102, 448 144 C 438 102, 438 102, 396 92 C 438 82, 438 82, 448 40 Z" transform="rotate(10 448 92)" fill="#FACC15"/></svg>
+        <h2 style="margin:0">MoonBit Full-Stack Notes</h2>
+      </div>
       <a class="btn" href="/_cercis/auth/ui?next=/">账号中心 / 登录</a>
     </div>
     <p style="color:#64748b;font-size:13px">Static Frontend + MoonBit WASI Backend + SQLite CoW DB</p>

@@ -1,5 +1,15 @@
 ///|
 /// Hosted per-app Account Center UI (`/_cercis/auth/ui`) and friendly browser HTML error pages.
+/// Styled with the Cercis MoonBit brand palette (Coral Red `#F44E5C`, Calcit Blue `#7B8CFF`,
+/// AI Star Gold `#FACC15`, airy `#F8FAFD` surface) and inline rabbit-ear `M` vector emblem.
+
+///|
+const MOONBIT_LOGO_SVG : String = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"50 8 464 464\" width=\"32\" height=\"32\" aria-hidden=\"true\"><path d=\"M 70 440 C 120 310, 196 160, 290 52 C 300 42, 318 48, 316 62 L 300 440 L 236 350 L 70 440 Z\" fill=\"#F44E5C\"/><path d=\"M 300 440 C 336 350, 386 254, 440 186 C 448 176, 464 182, 462 196 L 452 440 L 400 384 L 300 440 Z\" fill=\"#7B8CFF\"/><path d=\"M 448 40 C 458 82, 458 82, 500 92 C 458 102, 458 102, 448 144 C 438 102, 438 102, 396 92 C 438 82, 438 82, 448 40 Z\" transform=\"rotate(10 448 92)\" fill=\"#FACC15\"/></svg>"
+
+///|
+const MOONBIT_FAVICON_DATA : String = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='44 4 470 470'%3E%3Cpath d='M62 442C112 310 190 158 286 48C298 36 322 44 320 62L306 442L238 356Z' fill='%23F44E5C'/%3E%3Cpath d='M296 442C332 348 382 250 438 180C448 168 470 176 468 194L458 442L402 384Z' fill='%237B8CFF'/%3E%3Cpath d='M452 24C466 72 466 72 514 86C466 100 466 100 452 148C438 100 438 100 390 86C438 72 438 72 452 24Z' fill='%23FACC15'/%3E%3C/svg%3E"
+
+///|
 pub fn render_hosted_auth_ui(
   app_name : String,
   slug : String,
@@ -16,21 +26,32 @@ pub fn render_hosted_auth_ui(
     #|<head>
     #|  <meta charset="utf-8" />
     #|  <meta name="viewport" content="width=device-width, initial-scale=1" />
+    #|  <meta name="theme-color" content="#F44E5C" />
+    #|  <link rel="icon" href="__FAVICON__" type="image/svg+xml" />
     #|  <title>__APP_NAME__ · Cercis 账号中心</title>
     #|  <style>
-    #|    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#f8fafc;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
-    #|    .card{width:100%;max-width:390px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:24px;box-shadow:0 4px 20px rgba(15,23,42,.05)}
-    #|    h2{margin:0 0 6px;font-size:20px} .sub{margin:0 0 18px;color:#64748b;font-size:13px}
-    #|    input{width:100%;box-sizing:border-box;padding:10px 12px;margin:0 0 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}
-    #|    button{width:100%;padding:10px 14px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px}
-    #|    button.sec{background:#f1f5f9;color:#0f172a} button.danger{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
-    #|    .err{color:#b91c1c;font-size:13px;min-height:18px;margin-top:8px}
-    #|    .badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600}
+    #|    :root{--bg:#f8fafd;--card:#fff;--border:#e4eaf3;--ink:#0f172a;--muted:#64748b;--coral:#f44e5c;--coral-hover:#e13b4b;--blue:#7b8cff;--blue-ink:#4f46e5;--blue-soft:#eef2ff}
+    #|    *{box-sizing:border-box}
+    #|    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:radial-gradient(circle at 88% 8%,rgba(123,140,255,.12),transparent 36%),radial-gradient(circle at 12% 92%,rgba(244,78,92,.10),transparent 36%),var(--bg);color:var(--ink);display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+    #|    .card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:26px;box-shadow:0 8px 30px rgba(15,23,42,.06);position:relative;overflow:hidden}
+    #|    .card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--coral),var(--blue))}
+    #|    .brand{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+    #|    .brand svg{flex:none}
+    #|    h2{margin:0;font-size:20px;letter-spacing:-0.01em}
+    #|    .sub{margin:0 0 18px;color:var(--muted);font-size:13px}
+    #|    input{width:100%;padding:10px 12px;margin:0 0 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+    #|    input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(123,140,255,.2)}
+    #|    button{width:100%;padding:10px 14px;border:none;border-radius:10px;background:var(--coral);color:#fff;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px;transition:background .15s}
+    #|    button:hover{background:var(--coral-hover)}
+    #|    button.sec{background:#f1f5f9;color:var(--ink)} button.sec:hover{background:#e2e8f0}
+    #|    button.danger{background:#fff1f2;color:#be123c;border:1px solid #fecdd3} button.danger:hover{background:#ffe4e6}
+    #|    .err{color:#be123c;font-size:13px;min-height:18px;margin-top:8px}
+    #|    .badge{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--blue-soft);color:var(--blue-ink);font-size:12px;font-weight:600}
     #|  </style>
     #|</head>
     #|<body>
     #|  <div class="card">
-    #|    <h2>__APP_NAME__</h2>
+    #|    <div class="brand">__LOGO__<h2>__APP_NAME__</h2></div>
     #|    <p class="sub">由 Cercis MoonBit 应用独立鉴权（/__SLUG__）托管</p>
     #|    <div id="logged-in" style="display:none">
     #|      <p>当前登录：<span id="cur-user" class="badge"></span></p>
@@ -100,6 +121,8 @@ pub fn render_hosted_auth_ui(
     #|</body>
     #|</html>
   html
+  .replace_all(old="__FAVICON__", new=MOONBIT_FAVICON_DATA)
+  .replace_all(old="__LOGO__", new=MOONBIT_LOGO_SVG)
   .replace_all(old="__APP_NAME__", new=app_name)
   .replace_all(old="__SLUG__", new=slug)
   .replace_all(old="__SIGNUP_BTN__", new=signup_btn)
@@ -119,25 +142,34 @@ pub fn render_html_error_page(
     #|<head>
     #|  <meta charset="utf-8" />
     #|  <meta name="viewport" content="width=device-width, initial-scale=1" />
-    #|  <title>__TITLE__ · Cercis Apps</title>
+    #|  <meta name="theme-color" content="#F44E5C" />
+    #|  <link rel="icon" href="__FAVICON__" type="image/svg+xml" />
+    #|  <title>__TITLE__ · Cercis MoonBit Apps</title>
     #|  <style>
-    #|    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#f8fafc;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
-    #|    .card{max-width:480px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:24px}
-    #|    code{background:#f1f5f9;padding:3px 6px;border-radius:6px;font-size:12.5px}
-    #|    a{color:#2563eb;text-decoration:none;font-weight:600}
+    #|    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:radial-gradient(circle at 88% 8%,rgba(123,140,255,.12),transparent 36%),#f8fafd;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+    #|    .card{max-width:480px;width:100%;background:#fff;border:1px solid #e4eaf3;border-radius:18px;padding:26px;box-shadow:0 8px 30px rgba(15,23,42,.06);position:relative;overflow:hidden}
+    #|    .card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f44e5c,#7b8cff)}
+    #|    .brand{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+    #|    h2{margin:0;font-size:20px}
+    #|    p{margin:0 0 12px;color:#475569;font-size:14px;line-height:1.55}
+    #|    code{background:#eef2ff;color:#4f46e5;padding:3px 7px;border-radius:6px;font-size:12.5px}
+    #|    a.cta{display:inline-block;margin-top:6px;padding:9px 16px;border-radius:10px;background:#f44e5c;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+    #|    a.cta:hover{background:#e13b4b}
     #|  </style>
     #|</head>
     #|<body>
     #|  <div class="card">
-    #|    <h2>__TITLE__</h2>
+    #|    <div class="brand">__LOGO__<h2>__TITLE__</h2></div>
     #|    <p>__DETAIL__</p>
     #|    <p>Request ID: <code>__REQ_ID__</code></p>
     #|    <p>排障命令：<code>cercis logs __SLUG__ --request-id __REQ_ID__</code></p>
-    #|    <p><a href="__CONSOLE_URL__">前往 Cercis 管理控制台 →</a></p>
+    #|    <p><a class="cta" href="__CONSOLE_URL__">前往 Cercis 管理控制台 →</a></p>
     #|  </div>
     #|</body>
     #|</html>
   tpl
+  .replace_all(old="__FAVICON__", new=MOONBIT_FAVICON_DATA)
+  .replace_all(old="__LOGO__", new=MOONBIT_LOGO_SVG)
   .replace_all(old="__TITLE__", new=title)
   .replace_all(old="__DETAIL__", new=detail)
   .replace_all(old="__REQ_ID__", new=request_id)
