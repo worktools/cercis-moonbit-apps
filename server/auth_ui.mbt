@@ -1,6 +1,5 @@
 ///|
 /// Hosted per-app Account Center UI (`/_cercis/auth/ui`) and friendly browser HTML error pages.
-
 pub fn render_hosted_auth_ui(
   app_name : String,
   slug : String,
@@ -101,11 +100,12 @@ pub fn render_hosted_auth_ui(
     #|</body>
     #|</html>
   html
-    .replace_all(old="__APP_NAME__", new=app_name)
-    .replace_all(old="__SLUG__", new=slug)
-    .replace_all(old="__SIGNUP_BTN__", new=signup_btn)
+  .replace_all(old="__APP_NAME__", new=app_name)
+  .replace_all(old="__SLUG__", new=slug)
+  .replace_all(old="__SIGNUP_BTN__", new=signup_btn)
 }
 
+///|
 pub fn render_html_error_page(
   title : String,
   slug : String,
@@ -138,9 +138,9 @@ pub fn render_html_error_page(
     #|</body>
     #|</html>
   tpl
-    .replace_all(old="__TITLE__", new=title)
-    .replace_all(old="__DETAIL__", new=detail)
-    .replace_all(old="__REQ_ID__", new=request_id)
-    .replace_all(old="__SLUG__", new=slug)
-    .replace_all(old="__CONSOLE_URL__", new=console_url)
+  .replace_all(old="__TITLE__", new=title)
+  .replace_all(old="__DETAIL__", new=detail)
+  .replace_all(old="__REQ_ID__", new=request_id)
+  .replace_all(old="__SLUG__", new=slug)
+  .replace_all(old="__CONSOLE_URL__", new=console_url)
 }

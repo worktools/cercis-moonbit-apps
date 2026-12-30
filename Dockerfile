@@ -5,7 +5,7 @@
 FROM debian:bookworm-slim AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl gcc libc6-dev libsqlite3-dev xz-utils \
+    ca-certificates curl gcc git libc6-dev libsqlite3-dev xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 # Install MoonBit toolchain
@@ -16,7 +16,9 @@ WORKDIR /src
 COPY . .
 
 # 1. Build native MoonBit server & CLI binaries
-RUN moon update && moon build --target native --release cmd/server && moon build --target native --release cmd/cli
+RUN moon update \
+    && moon build --target native --release cmd/cercis_server \
+    && moon build --target native --release cmd/cercis
 
 # 2. Build respo.mbt JS web console
 RUN cd web && moon update && moon build --target js --release \
@@ -42,12 +44,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /src/_build/native/release/build/cmd/server/server.exe /usr/local/bin/cercis-server
-COPY --from=builder /src/_build/native/release/build/cmd/cli/cli.exe /usr/local/bin/cercis
+COPY --from=builder /src/_build/native/release/build/cmd/cercis_server/cercis_server.exe /usr/local/bin/cercis-server
+COPY --from=builder /src/_build/native/release/build/cmd/cercis/cercis.exe /usr/local/bin/cercis
 COPY --from=builder /usr/local/bin/wasmtime /usr/local/bin/wasmtime
 COPY --from=builder /src/web/dist /opt/cercis/web-dist
 
-ENV CERCIS_MASTER_KEY="cercis-moonbit-change-me-in-production"
 EXPOSE 7900
 VOLUME ["/var/lib/cercis"]
 

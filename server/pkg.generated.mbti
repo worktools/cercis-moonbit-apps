@@ -1,0 +1,48 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "worktools/cercis_moonbit_apps/server"
+
+import {
+  "moonbitlang/core/async/http",
+  "worktools/cercis_moonbit_apps/core",
+  "worktools/cercis_moonbit_apps/storage",
+}
+
+// Values
+pub async fn bind_server(ServerState) -> (@http.Server, String)
+
+pub async fn handle_request(ServerState, @http.RequestHeader, @http.ServerConnection) -> Unit
+
+pub fn render_hosted_auth_ui(String, String, Bool) -> String
+
+pub fn render_html_error_page(String, String, String, String, String) -> String
+
+pub async fn serve(ServerState) -> Unit
+
+// Errors
+
+// Types and methods
+pub(all) struct ServerConfig {
+  listen : String
+  base_domain : String
+  console_hosts : Array[String]
+  public_scheme : String
+  data_dir : String
+  web_dist_dir : String?
+  master_secret : String
+  allow_open_registration : Bool
+}
+
+pub struct ServerState {
+  config : ServerConfig
+  store : @storage.PlatformStore
+  db_mgr : @storage.AppDbManager
+  blobs : @storage.BlobStore
+  sealer : @core.SecretSealer
+}
+pub fn ServerState::close(Self) -> Unit
+pub fn ServerState::format_url(Self, String?) -> String
+pub async fn ServerState::init(ServerConfig) -> Self raise @core.CercisError
+
+// Type aliases
+
+// Traits

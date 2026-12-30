@@ -1,11 +1,12 @@
 ///|
 /// WASI execution runtime for tenant backend `.wasm` modules.
-/// Runs `wasmtime run` (or `moonrun`) with a 15-second hard timeout, isolated env vars,
-/// preopened app DB directory, and structured HTTP JSON envelope on stdout.
+/// Runs `wasmtime run` with a 15-second hard timeout, isolated env vars,
+/// and structured HTTP JSON envelope on stdout.
 
+///|
 pub(all) struct WasiRequest {
   app_slug : String
-  revision_seq : Int
+  revision_seq : Int32
   is_production : Bool
   wasm_path : String
   db_path : String
@@ -20,18 +21,20 @@ pub(all) struct WasiRequest {
   extra_env : Map[String, String]
 }
 
+///|
 pub(all) struct WasiResponse {
-  status : Int
+  status : Int32
   content_type : String
   body : Bytes
   stderr : String
-  duration_ms : Int
+  duration_ms : Int32
 }
 
+///|
 pub async fn invoke_wasi(
   req : WasiRequest,
-  timeout_ms? : Int = 15000,
-) -> Result[WasiResponse, @core.CercisError] {
+  timeout_ms~ : Int32 = 15000,
+) -> WasiResponse raise @core.CercisError {
   let started = @core.now_ms()
   let env : Map[String, String] = Map([])
   for k, v in req.extra_env {
@@ -69,52 +72,35 @@ pub async fn invoke_wasi(
   }
   args.push(req.wasm_path)
 
-  let res_opt = try {
-    @async.with_timeout_opt(timeout_ms, async fn() {
-      @process.run(
-        "wasmtime",
-        args,
-        stdout=@process.ProcessOutput::Collect,
-        stderr=@process.ProcessOutput::Collect,
-        accepted_exit_code=fn(_) { true },
-      )
-    })
-  } catch {
-    err =>
-      return Err(
-        @core.CercisError::internal("spawn wasmtime failed: \{err}"),
-      )
+  let res_opt = @async.with_timeout_opt(timeout_ms, async fn() {
+    @process.run(
+      "wasmtime",
+      args,
+      stdout=@process.ProcessOutput::Collect,
+      stderr=@process.ProcessOutput::Collect,
+      accepted_exit_code=fn(_) { true },
+    )
+  }) catch {
+    err => raise @core.Internal("spawn wasmtime failed: \{err}")
   }
 
   let duration_ms = (@core.now_ms() - started).to_int()
   let proc_res = match res_opt {
     Some(r) => r
     None =>
-      return Err(
-        @core.CercisError::new(
-          "E_TIMEOUT",
-          "WASI execution timed out after \{timeout_ms}ms",
-        ),
-      )
+      raise @core.Timeout("WASI execution timed out after \{timeout_ms}ms")
   }
 
-  let stdout_str = try {
-    proc_res.stdout_text()
-  } catch {
+  let stdout_str = proc_res.stdout_text() catch {
     _ => @utf8.decode_lossy(proc_res.stdout_binary())
   }
-  let stderr_str = try {
-    proc_res.stderr_text()
-  } catch {
+  let stderr_str = proc_res.stderr_text() catch {
     _ => @utf8.decode_lossy(proc_res.stderr_binary())
   }
 
   if proc_res.exit_code != 0 {
-    return Err(
-      @core.CercisError::new(
-        "E_WASI_TRAP",
-        "WASI exited with code \{proc_res.exit_code}: \{stderr_str}",
-      ),
+    raise @core.WasiTrap(
+      "WASI exited with code \{proc_res.exit_code}: \{stderr_str}",
     )
   }
 
@@ -134,13 +120,13 @@ pub async fn invoke_wasi(
               String(s) => s
               other => other.stringify()
             }
-            return Ok({
+            return {
               status: st.to_int(),
               content_type: ct,
               body: @core.utf8_bytes(body_str),
               stderr: stderr_str,
               duration_ms,
-            })
+            }
           }
           _ => ()
         }
@@ -150,11 +136,11 @@ pub async fn invoke_wasi(
     _ => ()
   }
 
-  Ok({
+  {
     status: 200,
     content_type: "application/json; charset=utf-8",
     body: @core.utf8_bytes(trimmed),
     stderr: stderr_str,
     duration_ms,
-  })
+  }
 }

@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "worktools/cercis_moonbit_apps/runtime"
+
+import {
+  "worktools/cercis_moonbit_apps/core",
+}
+
+// Values
+pub async fn invoke_wasi(WasiRequest, timeout_ms? : Int32) -> WasiResponse raise @core.CercisError
+
+// Errors
+
+// Types and methods
+pub(all) struct WasiRequest {
+  app_slug : String
+  revision_seq : Int32
+  is_production : Bool
+  wasm_path : String
+  db_path : String
+  http_method : String
+  path : String
+  request_id : String
+  user_id : String?
+  user_name : String?
+  user_role : String?
+  cron_name : String?
+  body : String
+  extra_env : Map[String, String]
+}
+
+pub(all) struct WasiResponse {
+  status : Int32
+  content_type : String
+  body : Bytes
+  stderr : String
+  duration_ms : Int32
+}
+
+// Type aliases
+
+// Traits

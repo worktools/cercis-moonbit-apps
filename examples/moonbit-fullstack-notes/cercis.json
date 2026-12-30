@@ -6,8 +6,8 @@
   },
   "build": {
     "frontend_dir": "dist",
-    "wasm_cmd": "cd backend && moon build --target wasm",
-    "wasm_file": "backend/_build/wasm/release/build/notes_api.wasm",
+    "wasm_cmd": "cd backend && moon build --target wasm --release",
+    "wasm_file": "backend/_build/wasm/release/build/moonbit_fullstack_notes_api.wasm",
     "migrations_dir": "migrations"
   },
   "test": {

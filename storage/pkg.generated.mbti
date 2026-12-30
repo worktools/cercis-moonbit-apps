@@ -1,0 +1,102 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "worktools/cercis_moonbit_apps/storage"
+
+import {
+  "daqing/sqlite",
+  "moonbitlang/core/json",
+  "worktools/cercis_moonbit_apps/core",
+}
+
+// Values
+pub fn app_auth_authenticate(String, String, String) -> @core.AppEndUser raise @core.CercisError
+
+pub fn app_auth_create_session(String, String, String, Int64) -> Unit
+
+pub fn app_auth_create_user(String, String, String, String, String) -> @core.AppEndUser raise @core.CercisError
+
+pub fn app_auth_delete_session(String, String) -> Unit
+
+pub fn app_auth_delete_user(String, String) -> Bool
+
+pub fn app_auth_list_users(String) -> Array[@core.AppEndUser]
+
+pub fn app_auth_update_password(String, String, String) -> Unit
+
+pub fn app_auth_verify_session(String, String) -> @core.AppEndUser?
+
+pub fn apply_sql_migrations(String, Array[(String, String)], Bool) -> (Array[String], Array[String]) raise @core.CercisError
+
+pub fn guess_content_type(String) -> String
+
+pub fn list_app_tables(String) -> Array[(String, Int32)] raise @core.CercisError
+
+pub fn query_app_sql(String, String, Bool) -> Array[@json.Json] raise @core.CercisError
+
+// Errors
+
+// Types and methods
+pub struct AppDbManager {
+  dbs_dir : String
+}
+pub async fn AppDbManager::create_snapshot(Self, String, String) -> (String, String) raise @core.CercisError
+pub async fn AppDbManager::ensure_app_db(Self, String) -> Unit raise @core.CercisError
+pub async fn AppDbManager::fork_db_cow(Self, String, String) -> String raise @core.CercisError
+pub async fn AppDbManager::list_snapshots(Self, String) -> Array[@json.Json]
+pub fn AppDbManager::new(String) -> Self
+pub fn AppDbManager::preview_db_path(Self, String, Int32) -> String
+pub fn AppDbManager::prod_db_path(Self, String) -> String
+pub async fn AppDbManager::restore_snapshot(Self, String, String) -> String raise @core.CercisError
+pub fn AppDbManager::snapshot_db_path(Self, String, String) -> String
+
+pub struct BlobStore {
+  root_dir : String
+}
+pub fn BlobStore::frontend_dir(Self, String) -> String
+pub fn BlobStore::new(String) -> Self
+pub async fn BlobStore::put_frontend_files(Self, Array[(String, Bytes)]) -> String raise @core.CercisError
+pub async fn BlobStore::put_wasm(Self, Bytes) -> String raise @core.CercisError
+pub async fn BlobStore::read_frontend_file(Self, String, String) -> (Bytes, String)?
+pub fn BlobStore::wasm_path(Self, String) -> String
+
+pub struct PlatformStore {
+  db : @sqlite.Database
+  db_path : String
+}
+pub fn PlatformStore::approve_cli_device(Self, String, Int32, String, String) -> @core.CliDeviceSession raise @core.CercisError
+pub fn PlatformStore::close(Self) -> Unit
+pub fn PlatformStore::create_api_token(Self, Int32, String, String, String) -> Int32 raise @core.CercisError
+pub fn PlatformStore::create_app(Self, String, String, Int32, String, String, @core.AppAuthMode, Bool, @core.AppApiProtect) -> @core.AppRecord raise @core.CercisError
+pub fn PlatformStore::create_cli_device(Self, String, String, String, String?, Int64) -> Unit raise @core.CercisError
+pub fn PlatformStore::create_user(Self, String, String, String) -> @core.UserRecord raise @core.CercisError
+pub fn PlatformStore::create_web_session(Self, String, Int32) -> Unit
+pub fn PlatformStore::delete_app(Self, Int32) -> Unit
+pub fn PlatformStore::delete_revision(Self, Int32, Int32) -> Unit
+pub fn PlatformStore::delete_web_session(Self, String) -> Unit
+pub fn PlatformStore::get_app_by_slug(Self, String) -> @core.AppRecord?
+pub fn PlatformStore::get_cli_device_by_user_code(Self, String) -> @core.CliDeviceSession?
+pub fn PlatformStore::get_revision(Self, Int32, Int32) -> @core.RevisionRecord?
+pub fn PlatformStore::get_user_by_id(Self, Int32) -> @core.UserRecord?
+pub fn PlatformStore::get_user_by_session_hmac(Self, String) -> @core.UserRecord?
+pub fn PlatformStore::get_user_by_token_hmac(Self, String) -> @core.UserRecord?
+pub fn PlatformStore::get_user_by_username(Self, String) -> @core.UserRecord?
+pub fn PlatformStore::insert_revision(Self, Int32, String, Int32, String, String?, String?, String, String, Int64?, Int32) -> @core.RevisionRecord raise @core.CercisError
+pub fn PlatformStore::list_apps(Self) -> Array[@core.AppRecord]
+pub fn PlatformStore::list_error_logs(Self, String?, String?, Int32) -> Array[@core.ErrorLogEntry]
+pub fn PlatformStore::list_revisions(Self, Int32) -> Array[@core.RevisionRecord]
+pub fn PlatformStore::list_runtime_logs(Self, String, String?, Int32) -> Array[@core.RuntimeLogEntry]
+pub fn PlatformStore::mark_revision_verified(Self, Int32, Int32, String) -> Unit
+pub fn PlatformStore::next_revision_seq(Self, Int32) -> Int32
+pub fn PlatformStore::open(String) -> Self raise @core.CercisError
+pub fn PlatformStore::pin_revision(Self, Int32, Int32, Bool) -> Unit
+pub fn PlatformStore::poll_cli_device(Self, String) -> @core.CliDeviceSession?
+pub fn PlatformStore::push_error_log(Self, @core.ErrorLogEntry) -> Unit
+pub fn PlatformStore::push_runtime_log(Self, @core.RuntimeLogEntry) -> Unit
+pub fn PlatformStore::set_active_revision(Self, Int32, Int32) -> Unit
+pub fn PlatformStore::update_app_env_json(Self, Int32, String) -> Unit
+pub fn PlatformStore::update_app_schedules_json(Self, Int32, String) -> Unit
+pub fn PlatformStore::update_app_settings(Self, Int32, @core.AppAuthMode, Bool, @core.AppApiProtect) -> Unit
+pub fn PlatformStore::user_count(Self) -> Int32
+
+// Type aliases
+
+// Traits

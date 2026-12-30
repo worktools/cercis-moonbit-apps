@@ -1,15 +1,16 @@
 ///|
 /// Durable ACID platform metadata store backed by SQLite3 (`daqing/sqlite`).
-
 pub struct PlatformStore {
   db : @sqlite.Database
   db_path : String
 }
 
+///|
 fn sql_text(s : String) -> @sqlite.SqlValue {
   @sqlite.SqlValue::Text(@core.utf8_bytes(s))
 }
 
+///|
 fn sql_opt_text(v : String?) -> @sqlite.SqlValue {
   match v {
     Some(s) => sql_text(s)
@@ -17,6 +18,7 @@ fn sql_opt_text(v : String?) -> @sqlite.SqlValue {
   }
 }
 
+///|
 fn sql_opt_int64(v : Int64?) -> @sqlite.SqlValue {
   match v {
     Some(n) => @sqlite.SqlValue::Int64(n)
@@ -24,11 +26,13 @@ fn sql_opt_int64(v : Int64?) -> @sqlite.SqlValue {
   }
 }
 
-fn col_str(stmt : @sqlite.Statement, idx : Int) -> String {
+///|
+fn col_str(stmt : @sqlite.Statement, idx : Int32) -> String {
   @utf8.decode_lossy(stmt.column_text(idx))
 }
 
-fn col_opt_str(stmt : @sqlite.Statement, idx : Int) -> String? {
+///|
+fn col_opt_str(stmt : @sqlite.Statement, idx : Int32) -> String? {
   match stmt.column(idx) {
     @sqlite.SqlValue::Null => None
     @sqlite.SqlValue::Text(b) => Some(@utf8.decode_lossy(b))
@@ -36,7 +40,8 @@ fn col_opt_str(stmt : @sqlite.Statement, idx : Int) -> String? {
   }
 }
 
-fn col_opt_int(stmt : @sqlite.Statement, idx : Int) -> Int? {
+///|
+fn col_opt_int(stmt : @sqlite.Statement, idx : Int32) -> Int32? {
   match stmt.column(idx) {
     @sqlite.SqlValue::Null => None
     @sqlite.SqlValue::Int(n) => Some(n)
@@ -45,7 +50,8 @@ fn col_opt_int(stmt : @sqlite.Statement, idx : Int) -> Int? {
   }
 }
 
-fn col_opt_int64(stmt : @sqlite.Statement, idx : Int) -> Int64? {
+///|
+fn col_opt_int64(stmt : @sqlite.Statement, idx : Int32) -> Int64? {
   match stmt.column(idx) {
     @sqlite.SqlValue::Null => None
     @sqlite.SqlValue::Int(n) => Some(n.to_int64())
@@ -54,7 +60,8 @@ fn col_opt_int64(stmt : @sqlite.Statement, idx : Int) -> Int64? {
   }
 }
 
-fn col_int64(stmt : @sqlite.Statement, idx : Int) -> Int64 {
+///|
+fn col_int64(stmt : @sqlite.Statement, idx : Int32) -> Int64 {
   match stmt.column(idx) {
     @sqlite.SqlValue::Int64(n) => n
     @sqlite.SqlValue::Int(n) => n.to_int64()
@@ -62,15 +69,14 @@ fn col_int64(stmt : @sqlite.Statement, idx : Int) -> Int64 {
   }
 }
 
+///|
 pub fn PlatformStore::open(
   path : String,
-) -> Result[PlatformStore, @core.CercisError] {
+) -> PlatformStore raise @core.CercisError {
   let db = match @sqlite.Database::open(path) {
     Some(d) => d
     None =>
-      return Err(
-        @core.CercisError::internal("failed to open sqlite db '\{path}'"),
-      )
+      raise @core.CercisError::internal("failed to open sqlite db '\{path}'")
   }
   let _ = db.exec("PRAGMA journal_mode=WAL;")
   let _ = db.exec("PRAGMA foreign_keys=ON;")
@@ -171,18 +177,20 @@ pub fn PlatformStore::open(
     #|);
   if !db.exec(schema) {
     db.close()
-    return Err(
-      @core.CercisError::internal("failed to initialize platform_meta schema"),
+    raise @core.CercisError::internal(
+      "failed to initialize platform_meta schema",
     )
   }
-  Ok({ db, db_path: path })
+  { db, db_path: path, }
 }
 
+///|
 pub fn PlatformStore::close(self : PlatformStore) -> Unit {
   self.db.close()
 }
 
-pub fn PlatformStore::user_count(self : PlatformStore) -> Int {
+///|
+pub fn PlatformStore::user_count(self : PlatformStore) -> Int32 {
   match self.db.query("SELECT COUNT(*) FROM users") {
     Some(stmt) => {
       let n = if stmt.step() { stmt.column_int(0) } else { 0 }
@@ -193,6 +201,7 @@ pub fn PlatformStore::user_count(self : PlatformStore) -> Int {
   }
 }
 
+///|
 fn read_user_row(stmt : @sqlite.Statement) -> @core.UserRecord {
   {
     id: stmt.column_int(0),
@@ -212,12 +221,12 @@ pub fn PlatformStore::create_user(
   username : String,
   email : String,
   password_hash : String,
-) -> Result[@core.UserRecord, @core.CercisError] {
+) -> @core.UserRecord raise @core.CercisError {
   let uname = username.trim().to_owned().to_lower()
   let em = email.trim().to_owned().to_lower()
   if uname.length() < 2 {
-    return Err(
-      @core.CercisError::bad_request("username must be at least 2 characters"),
+    raise @core.CercisError::bad_request(
+      "username must be at least 2 characters",
     )
   }
   let role = if self.user_count() == 0 {
@@ -241,20 +250,19 @@ pub fn PlatformStore::create_user(
       let ok = stmt.execute()
       stmt.finalize()
       if !ok {
-        return Err(
-          @core.CercisError::conflict("username '\{uname}' already exists"),
-        )
+        raise @core.CercisError::conflict("username '\{uname}' already exists")
       }
     }
-    None =>
-      return Err(@core.CercisError::internal("prepare insert user failed"))
+    None => raise @core.CercisError::internal("prepare insert user failed")
   }
   match self.get_user_by_username(uname) {
-    Some(u) => Ok(u)
-    None => Err(@core.CercisError::internal("created user could not be loaded"))
+    Some(u) => u
+    None =>
+      raise @core.CercisError::internal("created user could not be loaded")
   }
 }
 
+///|
 pub fn PlatformStore::get_user_by_username(
   self : PlatformStore,
   username : String,
@@ -274,9 +282,10 @@ pub fn PlatformStore::get_user_by_username(
   }
 }
 
+///|
 pub fn PlatformStore::get_user_by_id(
   self : PlatformStore,
-  id : Int,
+  id : Int32,
 ) -> @core.UserRecord? {
   match
     self.db.prepare(
@@ -292,10 +301,11 @@ pub fn PlatformStore::get_user_by_id(
   }
 }
 
+///|
 pub fn PlatformStore::create_web_session(
   self : PlatformStore,
   token_hmac : String,
-  user_id : Int,
+  user_id : Int32,
 ) -> Unit {
   match
     self.db.prepare(
@@ -314,6 +324,7 @@ pub fn PlatformStore::create_web_session(
   }
 }
 
+///|
 pub fn PlatformStore::get_user_by_session_hmac(
   self : PlatformStore,
   token_hmac : String,
@@ -333,6 +344,7 @@ pub fn PlatformStore::get_user_by_session_hmac(
   }
 }
 
+///|
 pub fn PlatformStore::delete_web_session(
   self : PlatformStore,
   token_hmac : String,
@@ -347,13 +359,14 @@ pub fn PlatformStore::delete_web_session(
   }
 }
 
+///|
 pub fn PlatformStore::create_api_token(
   self : PlatformStore,
-  user_id : Int,
+  user_id : Int32,
   name : String,
   prefix : String,
   token_hmac : String,
-) -> Result[Int, @core.CercisError] {
+) -> Int32 raise @core.CercisError {
   match
     self.db.prepare(
       "INSERT INTO api_tokens (user_id, name, token_prefix, token_hmac, created_at_ms) VALUES (?, ?, ?, ?, ?)",
@@ -369,22 +382,22 @@ pub fn PlatformStore::create_api_token(
       let ok = stmt.execute()
       stmt.finalize()
       if !ok {
-        return Err(@core.CercisError::internal("insert api token failed"))
+        raise @core.CercisError::internal("insert api token failed")
       }
     }
-    None =>
-      return Err(@core.CercisError::internal("prepare insert api token failed"))
+    None => raise @core.CercisError::internal("prepare insert api token failed")
   }
   match self.db.query("SELECT last_insert_rowid()") {
     Some(stmt) => {
       let id = if stmt.step() { stmt.column_int(0) } else { 0 }
       stmt.finalize()
-      Ok(id)
+      id
     }
-    None => Ok(0)
+    None => 0
   }
 }
 
+///|
 pub fn PlatformStore::get_user_by_token_hmac(
   self : PlatformStore,
   token_hmac : String,
@@ -405,6 +418,7 @@ pub fn PlatformStore::get_user_by_token_hmac(
 
 // --- CLI Browser Device Auth ---
 
+///|
 pub fn PlatformStore::create_cli_device(
   self : PlatformStore,
   device_code : String,
@@ -412,7 +426,7 @@ pub fn PlatformStore::create_cli_device(
   client_label : String,
   callback_url : String?,
   expires_at_ms : Int64,
-) -> Result[Unit, @core.CercisError] {
+) -> Unit raise @core.CercisError {
   match
     self.db.prepare(
       "INSERT INTO cli_device_auth (device_code, user_code, client_label, callback_url, status, created_at_ms, expires_at_ms) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
@@ -429,16 +443,17 @@ pub fn PlatformStore::create_cli_device(
       let ok = stmt.execute()
       stmt.finalize()
       if ok {
-        Ok(())
+        ()
       } else {
-        Err(@core.CercisError::internal("insert cli device session failed"))
+        raise @core.CercisError::internal("insert cli device session failed")
       }
     }
     None =>
-      Err(@core.CercisError::internal("prepare insert cli device failed"))
+      raise @core.CercisError::internal("prepare insert cli device failed")
   }
 }
 
+///|
 fn read_cli_device_row(stmt : @sqlite.Statement) -> @core.CliDeviceSession {
   {
     device_code: col_str(stmt, 0),
@@ -454,6 +469,7 @@ fn read_cli_device_row(stmt : @sqlite.Statement) -> @core.CliDeviceSession {
   }
 }
 
+///|
 pub fn PlatformStore::get_cli_device_by_user_code(
   self : PlatformStore,
   user_code : String,
@@ -472,20 +488,21 @@ pub fn PlatformStore::get_cli_device_by_user_code(
   }
 }
 
+///|
 pub fn PlatformStore::approve_cli_device(
   self : PlatformStore,
   user_code : String,
-  user_id : Int,
+  user_id : Int32,
   username : String,
   issued_token_enc : String,
-) -> Result[@core.CliDeviceSession, @core.CercisError] {
+) -> @core.CliDeviceSession raise @core.CercisError {
   let code = user_code.trim().to_owned().to_upper()
   let sess = match self.get_cli_device_by_user_code(code) {
     Some(s) => s
-    None => return Err(@core.CercisError::not_found("unknown user_code"))
+    None => raise @core.CercisError::not_found("unknown user_code")
   }
   if sess.expires_at_ms <= @core.now_ms() {
-    return Err(@core.CercisError::bad_request("CLI login code expired"))
+    raise @core.CercisError::bad_request("CLI login code expired")
   }
   match
     self.db.prepare(
@@ -501,14 +518,15 @@ pub fn PlatformStore::approve_cli_device(
       let _ = stmt.execute()
       stmt.finalize()
     }
-    None => return Err(@core.CercisError::internal("approve cli device failed"))
+    None => raise @core.CercisError::internal("approve cli device failed")
   }
   match self.get_cli_device_by_user_code(code) {
-    Some(updated) => Ok(updated)
-    None => Err(@core.CercisError::internal("reload cli device failed"))
+    Some(updated) => updated
+    None => raise @core.CercisError::internal("reload cli device failed")
   }
 }
 
+///|
 pub fn PlatformStore::poll_cli_device(
   self : PlatformStore,
   device_code : String,
@@ -546,6 +564,7 @@ pub fn PlatformStore::poll_cli_device(
 
 // --- Apps ---
 
+///|
 fn read_app_row(stmt : @sqlite.Statement) -> @core.AppRecord {
   {
     id: stmt.column_int(0),
@@ -566,22 +585,24 @@ fn read_app_row(stmt : @sqlite.Statement) -> @core.AppRecord {
   }
 }
 
+///|
 pub fn PlatformStore::create_app(
   self : PlatformStore,
   slug : String,
   name : String,
-  owner_id : Int,
+  owner_id : Int32,
   prod_db_path : String,
   api_prefix : String,
   auth_mode : @core.AppAuthMode,
   auth_allow_signup : Bool,
   auth_protect_api : @core.AppApiProtect,
-) -> Result[@core.AppRecord, @core.CercisError] {
-  match @core.validate_app_slug(slug) {
-    Err(e) => return Err(e)
-    Ok(_) => ()
+) -> @core.AppRecord raise @core.CercisError {
+  @core.validate_app_slug(slug)
+  let display_name = if name.trim().is_empty() {
+    slug
+  } else {
+    name.trim().to_owned()
   }
-  let display_name = if name.trim().is_empty() { slug } else { name.trim().to_owned() }
   let now = @core.now_ms()
   match
     self.db.prepare(
@@ -603,17 +624,18 @@ pub fn PlatformStore::create_app(
       let ok = stmt.execute()
       stmt.finalize()
       if !ok {
-        return Err(@core.CercisError::conflict("app '\{slug}' already exists"))
+        raise @core.CercisError::conflict("app '\{slug}' already exists")
       }
     }
-    None => return Err(@core.CercisError::internal("prepare insert app failed"))
+    None => raise @core.CercisError::internal("prepare insert app failed")
   }
   match self.get_app_by_slug(slug) {
-    Some(app) => Ok(app)
-    None => Err(@core.CercisError::internal("created app could not be loaded"))
+    Some(app) => app
+    None => raise @core.CercisError::internal("created app could not be loaded")
   }
 }
 
+///|
 pub fn PlatformStore::get_app_by_slug(
   self : PlatformStore,
   slug : String,
@@ -632,6 +654,7 @@ pub fn PlatformStore::get_app_by_slug(
   }
 }
 
+///|
 pub fn PlatformStore::list_apps(self : PlatformStore) -> Array[@core.AppRecord] {
   let out : Array[@core.AppRecord] = []
   match
@@ -649,9 +672,10 @@ pub fn PlatformStore::list_apps(self : PlatformStore) -> Array[@core.AppRecord] 
   out
 }
 
+///|
 pub fn PlatformStore::update_app_settings(
   self : PlatformStore,
-  app_id : Int,
+  app_id : Int32,
   auth_mode : @core.AppAuthMode,
   auth_allow_signup : Bool,
   auth_protect_api : @core.AppApiProtect,
@@ -675,9 +699,10 @@ pub fn PlatformStore::update_app_settings(
   }
 }
 
+///|
 pub fn PlatformStore::update_app_env_json(
   self : PlatformStore,
-  app_id : Int,
+  app_id : Int32,
   env_json : String,
 ) -> Unit {
   match
@@ -697,9 +722,10 @@ pub fn PlatformStore::update_app_env_json(
   }
 }
 
+///|
 pub fn PlatformStore::update_app_schedules_json(
   self : PlatformStore,
-  app_id : Int,
+  app_id : Int32,
   schedules_json : String,
 ) -> Unit {
   match
@@ -719,7 +745,8 @@ pub fn PlatformStore::update_app_schedules_json(
   }
 }
 
-pub fn PlatformStore::delete_app(self : PlatformStore, app_id : Int) -> Unit {
+///|
+pub fn PlatformStore::delete_app(self : PlatformStore, app_id : Int32) -> Unit {
   match self.db.prepare("DELETE FROM revisions WHERE app_id = ?") {
     Some(stmt) => {
       let _ = stmt.bind_all([@sqlite.SqlValue::Int(app_id)])
@@ -740,6 +767,7 @@ pub fn PlatformStore::delete_app(self : PlatformStore, app_id : Int) -> Unit {
 
 // --- Revisions ---
 
+///|
 fn read_rev_row(stmt : @sqlite.Statement) -> @core.RevisionRecord {
   {
     id: stmt.column_int(0),
@@ -761,10 +789,11 @@ fn read_rev_row(stmt : @sqlite.Statement) -> @core.RevisionRecord {
   }
 }
 
+///|
 pub fn PlatformStore::next_revision_seq(
   self : PlatformStore,
-  app_id : Int,
-) -> Int {
+  app_id : Int32,
+) -> Int32 {
   match
     self.db.prepare(
       "SELECT COALESCE(MAX(seq), 0) + 1 FROM revisions WHERE app_id = ?",
@@ -779,19 +808,20 @@ pub fn PlatformStore::next_revision_seq(
   }
 }
 
+///|
 pub fn PlatformStore::insert_revision(
   self : PlatformStore,
-  app_id : Int,
+  app_id : Int32,
   app_slug : String,
-  seq : Int,
+  seq : Int32,
   summary : String,
   frontend_sha256 : String?,
   wasm_sha256 : String?,
   db_path : String,
   clone_mode : String,
   expires_at_ms : Int64?,
-  created_by : Int,
-) -> Result[@core.RevisionRecord, @core.CercisError] {
+  created_by : Int32,
+) -> @core.RevisionRecord raise @core.CercisError {
   match
     self.db.prepare(
       "INSERT INTO revisions (app_id, app_slug, seq, status, summary, frontend_sha256, wasm_sha256, db_path, clone_mode, pinned, verified, expires_at_ms, created_by, created_at_ms) VALUES (?, ?, ?, 'ready', ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)",
@@ -813,22 +843,22 @@ pub fn PlatformStore::insert_revision(
       let ok = stmt.execute()
       stmt.finalize()
       if !ok {
-        return Err(@core.CercisError::internal("insert revision failed"))
+        raise @core.CercisError::internal("insert revision failed")
       }
     }
-    None =>
-      return Err(@core.CercisError::internal("prepare insert revision failed"))
+    None => raise @core.CercisError::internal("prepare insert revision failed")
   }
   match self.get_revision(app_id, seq) {
-    Some(r) => Ok(r)
-    None => Err(@core.CercisError::internal("reload revision failed"))
+    Some(r) => r
+    None => raise @core.CercisError::internal("reload revision failed")
   }
 }
 
+///|
 pub fn PlatformStore::get_revision(
   self : PlatformStore,
-  app_id : Int,
-  seq : Int,
+  app_id : Int32,
+  seq : Int32,
 ) -> @core.RevisionRecord? {
   match
     self.db.prepare(
@@ -847,9 +877,10 @@ pub fn PlatformStore::get_revision(
   }
 }
 
+///|
 pub fn PlatformStore::list_revisions(
   self : PlatformStore,
-  app_id : Int,
+  app_id : Int32,
 ) -> Array[@core.RevisionRecord] {
   let out : Array[@core.RevisionRecord] = []
   match
@@ -868,10 +899,11 @@ pub fn PlatformStore::list_revisions(
   out
 }
 
+///|
 pub fn PlatformStore::mark_revision_verified(
   self : PlatformStore,
-  app_id : Int,
-  seq : Int,
+  app_id : Int32,
+  seq : Int32,
   summary : String,
 ) -> Unit {
   match
@@ -891,10 +923,11 @@ pub fn PlatformStore::mark_revision_verified(
   }
 }
 
+///|
 pub fn PlatformStore::pin_revision(
   self : PlatformStore,
-  app_id : Int,
-  seq : Int,
+  app_id : Int32,
+  seq : Int32,
   pinned : Bool,
 ) -> Unit {
   match
@@ -916,10 +949,11 @@ pub fn PlatformStore::pin_revision(
   }
 }
 
+///|
 pub fn PlatformStore::set_active_revision(
   self : PlatformStore,
-  app_id : Int,
-  seq : Int,
+  app_id : Int32,
+  seq : Int32,
 ) -> Unit {
   match
     self.db.prepare(
@@ -963,13 +997,13 @@ pub fn PlatformStore::set_active_revision(
   }
 }
 
+///|
 pub fn PlatformStore::delete_revision(
   self : PlatformStore,
-  app_id : Int,
-  seq : Int,
+  app_id : Int32,
+  seq : Int32,
 ) -> Unit {
-  match
-    self.db.prepare("DELETE FROM revisions WHERE app_id = ? AND seq = ?") {
+  match self.db.prepare("DELETE FROM revisions WHERE app_id = ? AND seq = ?") {
     Some(stmt) => {
       let _ = stmt.bind_all([
         @sqlite.SqlValue::Int(app_id),
@@ -984,6 +1018,7 @@ pub fn PlatformStore::delete_revision(
 
 // --- Runtime & Error Logs ---
 
+///|
 pub fn PlatformStore::push_runtime_log(
   self : PlatformStore,
   entry : @core.RuntimeLogEntry,
@@ -1011,11 +1046,12 @@ pub fn PlatformStore::push_runtime_log(
   }
 }
 
+///|
 pub fn PlatformStore::list_runtime_logs(
   self : PlatformStore,
   app_slug : String,
   request_id : String?,
-  limit : Int,
+  limit : Int32,
 ) -> Array[@core.RuntimeLogEntry] {
   let out : Array[@core.RuntimeLogEntry] = []
   let (sql, params) = match request_id {
@@ -1053,6 +1089,7 @@ pub fn PlatformStore::list_runtime_logs(
   out
 }
 
+///|
 pub fn PlatformStore::push_error_log(
   self : PlatformStore,
   entry : @core.ErrorLogEntry,
@@ -1080,11 +1117,12 @@ pub fn PlatformStore::push_error_log(
   }
 }
 
+///|
 pub fn PlatformStore::list_error_logs(
   self : PlatformStore,
   app_slug : String?,
   request_id : String?,
-  limit : Int,
+  limit : Int32,
 ) -> Array[@core.ErrorLogEntry] {
   let out : Array[@core.ErrorLogEntry] = []
   let (sql, params) = match (app_slug, request_id) {

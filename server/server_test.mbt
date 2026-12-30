@@ -10,7 +10,7 @@ async test "http server end-to-end: auth, app create, CoW deploy, promote, app a
     web_dist_dir: None,
     master_secret: "cercis-moonbit-e2e-test-master-key-1234",
     allow_open_registration: true,
-  }).unwrap()
+  })
 
   let (srv, bound) = @server.bind_server(state)
   let base = "http://\{bound}"
@@ -31,15 +31,12 @@ async test "http server end-to-end: auth, app create, CoW deploy, promote, app a
     assert_eq(hresp.code, 200)
     assert_true(hbody.text().contains("cercis-moonbit-apps"))
 
-    // 2. Register first admin user
-    let reg_payload = Json::object(
-      Map([
-        ("username", Json::string("admin")),
-        ("email", Json::string("admin@example.com")),
-        ("password", Json::string("admin-pass-1234")),
-      ]),
-    )
-    let (rresp, rbody) = @http.post_json("\{base}/api/v1/auth/register", reg_payload)
+    // 2. Register first admin user (using MoonBit 1.0 JSON literal syntax)
+    let (rresp, rbody) = @http.post_json("\{base}/api/v1/auth/register", {
+      "username": "admin",
+      "email": "admin@example.com",
+      "password": "admin-pass-1234",
+    })
     assert_eq(rresp.code, 201)
     let reg_doc = rbody.json()
     let tok = match reg_doc {
@@ -57,48 +54,32 @@ async test "http server end-to-end: auth, app create, CoW deploy, promote, app a
     ])
 
     // 3. Create app with cercis_users auth
-    let create_app = Json::object(
-      Map([
-        ("slug", Json::string("notes")),
-        ("name", Json::string("MoonBit Notes")),
-        ("auth_mode", Json::string("cercis_users")),
-        ("auth_protect_api", Json::string("required")),
-      ]),
-    )
     let (cresp, _) = @http.post_json(
       "\{base}/api/v1/apps",
-      create_app,
+      {
+        "slug": "notes",
+        "name": "MoonBit Notes",
+        "auth_mode": "cercis_users",
+        "auth_protect_api": "required",
+      },
       headers=auth_hdrs,
     )
     assert_eq(cresp.code, 201)
 
     // 4. Deploy r1 with HTML + SQL migration + promote
-    let deploy_req = Json::object(
-      Map([
-        ("summary", Json::string("v1")),
-        ("index_html", Json::string("<!doctype html><h1>MoonBit Notes v1</h1>")),
-        ("promote", Json::boolean(true)),
-        (
-          "migrations",
-          Json::array([
-            Json::object(
-              Map([
-                ("name", Json::string("001_init.sql")),
-                (
-                  "source",
-                  Json::string(
-                    "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT);",
-                  ),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-      ]),
-    )
     let (dresp, _) = @http.post_json(
       "\{base}/api/v1/apps/notes/revisions",
-      deploy_req,
+      {
+        "summary": "v1",
+        "index_html": "<!doctype html><h1>MoonBit Notes v1</h1>",
+        "promote": true,
+        "migrations": [
+          {
+            "name": "001_init.sql",
+            "source": "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT);",
+          },
+        ],
+      },
       headers=auth_hdrs,
     )
     assert_eq(dresp.code, 201)

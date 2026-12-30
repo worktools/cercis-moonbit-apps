@@ -1,26 +1,31 @@
 ///|
 /// Content-addressed local blob store for WASI `.wasm` artifacts and static frontend files.
 
+///|
 pub struct BlobStore {
   root_dir : String
 }
 
+///|
 pub fn BlobStore::new(root_dir : String) -> BlobStore {
   { root_dir, }
 }
 
+///|
 pub fn BlobStore::wasm_path(self : BlobStore, sha256 : String) -> String {
   "\{self.root_dir}/wasm/\{sha256}.wasm"
 }
 
+///|
 pub fn BlobStore::frontend_dir(self : BlobStore, sha256 : String) -> String {
   "\{self.root_dir}/frontend/\{sha256}"
 }
 
+///|
 pub async fn BlobStore::put_wasm(
   self : BlobStore,
   bytes : Bytes,
-) -> Result[String, @core.CercisError] {
+) -> String raise @core.CercisError {
   let digest = @core.sha256_hex(bytes)
   let dir = "\{self.root_dir}/wasm"
   try {
@@ -30,16 +35,17 @@ pub async fn BlobStore::put_wasm(
       bytes,
       create_mode=@fs.CreateMode::CreateOrTruncate,
     )
-    Ok(digest)
+    digest
   } catch {
-    err => Err(@core.CercisError::internal("write wasm blob: \{err}"))
+    err => raise @core.Internal("write wasm blob: \{err}")
   }
 }
 
+///|
 pub async fn BlobStore::put_frontend_files(
   self : BlobStore,
   files : Array[(String, Bytes)],
-) -> Result[String, @core.CercisError] {
+) -> String raise @core.CercisError {
   let hbuf = StringBuilder()
   for f in files {
     let (rel, data) = f
@@ -71,12 +77,13 @@ pub async fn BlobStore::put_frontend_files(
         create_mode=@fs.CreateMode::CreateOrTruncate,
       )
     }
-    Ok(digest)
+    digest
   } catch {
-    err => Err(@core.CercisError::internal("write frontend bundle: \{err}"))
+    err => raise @core.Internal("write frontend bundle: \{err}")
   }
 }
 
+///|
 pub async fn BlobStore::read_frontend_file(
   self : BlobStore,
   sha256 : String,
@@ -113,6 +120,7 @@ pub async fn BlobStore::read_frontend_file(
   }
 }
 
+///|
 pub fn guess_content_type(path : String) -> String {
   let lower = path.to_lower()
   if lower.has_suffix(".html") || lower.has_suffix(".htm") {

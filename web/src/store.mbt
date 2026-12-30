@@ -1,39 +1,73 @@
 ///|
-/// State model and actions for the `respo.mbt` Cercis MoonBit Web Console.
+/// State model and actions for the interactive `respo.mbt` Cercis MoonBit Web Console.
 
+///|
 enum ConsoleOp {
-  SetTab(String)
-  SetApiStatus(String)
+  SetUsername(String)
+  SetEmail(String)
+  SetPassword(String)
+  SetCliCode(String)
+  SetSelectedApp(String)
+  SetNotice(String)
+  Hydrate(auth_user~ : String, bootstrap~ : Bool, apps_summary~ : String)
+  SetAppDetail(String)
   StatesChange(@respo.RespoUpdateState)
 }
 
+///|
 enum GlobalEvent {}
 
+///|
 #derive(Eq)
 struct ConsoleStore {
-  tab : String
+  auth_user : String
+  bootstrap_needed : Bool
+  username_draft : String
+  email_draft : String
+  password_draft : String
+  cli_code_draft : String
+  apps_summary : String
+  selected_slug : String
+  app_detail : String
   notice : String
-  api_status : String
   states : @respo.RespoStatesTree
 }
 
-impl @node.RespoAction for ConsoleOp with build_states_action(cursor, a, j) {
-  StatesChange({ cursor, data: a.map(@dom_ffi.js_obscure_to_v), backup: j })
+///|
+#warnings("-unused_value")
+impl @node.RespoAction for ConsoleOp with fn build_states_action(cursor, a, j) {
+  StatesChange({ cursor, data: a.map(@dom_ffi.js_obscure_to_v), backup: j, })
 }
 
+///|
 fn ConsoleStore::initial() -> ConsoleStore {
   {
-    tab: "apps",
+    auth_user: "",
+    bootstrap_needed: false,
+    username_draft: "",
+    email_draft: "",
+    password_draft: "",
+    cli_code_draft: "",
+    apps_summary: "Loading applications...",
+    selected_slug: "",
+    app_detail: "",
     notice: "",
-    api_status: "checking /api/v1/health ...",
     states: Default::default(),
   }
 }
 
+///|
 fn ConsoleStore::update(self : ConsoleStore, op : ConsoleOp) -> ConsoleStore {
   match op {
-    SetTab(t) => { ..self, tab: t, notice: "Switched tab: \{t}" }
-    SetApiStatus(st) => { ..self, api_status: st }
-    StatesChange(change) => { ..self, states: self.states.set_in(change) }
+    SetUsername(v) => { ..self, username_draft: v, }
+    SetEmail(v) => { ..self, email_draft: v, }
+    SetPassword(v) => { ..self, password_draft: v, }
+    SetCliCode(v) => { ..self, cli_code_draft: v, }
+    SetSelectedApp(s) => { ..self, selected_slug: s, }
+    SetNotice(msg) => { ..self, notice: msg, }
+    Hydrate(auth_user~, bootstrap~, apps_summary~) =>
+      { ..self, auth_user, bootstrap_needed: bootstrap, apps_summary, }
+    SetAppDetail(detail) => { ..self, app_detail: detail, }
+    StatesChange(change) => { ..self, states: self.states.set_in(change), }
   }
 }

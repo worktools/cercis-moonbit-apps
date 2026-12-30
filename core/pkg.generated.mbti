@@ -1,0 +1,253 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "worktools/cercis_moonbit_apps/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn classify_host(String, String, Array[String]) -> HostRoute raise CercisError
+
+pub fn detect_destructive_sql(String) -> Array[String]
+
+pub fn generate_api_token() -> (String, String)
+
+pub fn generate_app_user_token() -> String
+
+pub fn generate_cli_device_codes() -> (String, String)
+
+pub fn generate_request_id(prefix? : String) -> String
+
+pub fn hash_password(String) -> String raise CercisError
+
+pub fn is_read_only_sql(String) -> Bool
+
+pub fn now_ms() -> Int64
+
+pub fn parse_interval_secs(String) -> Int32 raise CercisError
+
+pub fn random_bytes(Int32) -> Bytes
+
+pub fn random_hex(Int32) -> String
+
+pub fn sha256_hex(Bytes) -> String
+
+pub fn sha256_str_hex(String) -> String
+
+pub fn utf8_bytes(String) -> Bytes
+
+pub fn validate_app_slug(String) -> Unit raise CercisError
+
+pub fn verify_password(String, String) -> Bool
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CercisError {
+  BadRequest(String)
+  Unauthorized(String)
+  Forbidden(String)
+  NotFound(String)
+  Conflict(String)
+  Gone(String)
+  Timeout(String)
+  WasiTrap(String)
+  Internal(String)
+  Custom(code~ : String, message~ : String)
+}
+pub fn CercisError::bad_request(String) -> Self
+pub fn CercisError::code(Self) -> String
+pub fn CercisError::conflict(String) -> Self
+pub fn CercisError::forbidden(String) -> Self
+pub fn CercisError::from_error(Error) -> Self
+pub fn CercisError::http_status(Self) -> Int32
+pub fn CercisError::internal(String) -> Self
+pub fn CercisError::message(Self) -> String
+pub fn CercisError::new(String, String) -> Self
+pub fn CercisError::not_found(String) -> Self
+pub fn CercisError::to_json_value(Self) -> @json.Json
+pub fn CercisError::unauthorized(String) -> Self
+pub impl Show for CercisError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AppApiProtect {
+  Optional
+  Required
+}
+pub fn AppApiProtect::as_str(Self) -> String
+pub fn AppApiProtect::from_str(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AppAuthMode {
+  None
+  CercisUsers
+}
+pub fn AppAuthMode::as_str(Self) -> String
+pub fn AppAuthMode::from_str(String) -> Self
+
+#derive(@debug.Debug)
+pub(all) struct AppEndUser {
+  id : String
+  username : String
+  email : String
+  role : String
+  created_at_ms : Int64
+}
+pub fn AppEndUser::to_json_value(Self) -> @json.Json
+
+#derive(@debug.Debug)
+pub(all) struct AppRecord {
+  id : Int32
+  slug : String
+  name : String
+  owner_id : Int32
+  active_revision_seq : Int32?
+  prod_db_path : String
+  api_prefix : String
+  require_verified : Bool
+  auth_mode : AppAuthMode
+  auth_allow_signup : Bool
+  auth_protect_api : AppApiProtect
+  env_json : String
+  schedules_json : String
+  created_at_ms : Int64
+  updated_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AppSchedule {
+  name : String
+  every_secs : Int32
+  path : String
+  http_method : String
+  enabled : Bool
+  last_run_at_ms : Int64?
+  last_status : Int32?
+  last_error : String?
+}
+pub fn AppSchedule::to_json_value(Self) -> @json.Json
+
+#derive(@debug.Debug)
+pub(all) struct CercisManifest {
+  slug : String
+  name : String
+  api_prefix : String
+  frontend_cmd : String?
+  frontend_dir : String
+  wasm_cmd : String?
+  wasm_file : String?
+  migrations_dir : String
+  local_test_cmd : String?
+  health_path : String
+  expect_status : Int32
+  auth_mode : AppAuthMode
+  auth_allow_signup : Bool
+  auth_protect_api : AppApiProtect
+  schedules : Array[AppSchedule]
+}
+pub fn CercisManifest::parse_json(String) -> Self raise CercisError
+pub fn CercisManifest::to_json_string(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) struct CliDeviceSession {
+  device_code : String
+  user_code : String
+  client_label : String
+  callback_url : String?
+  status : String
+  approved_user_id : Int32?
+  approved_username : String?
+  issued_token : String?
+  created_at_ms : Int64
+  expires_at_ms : Int64
+}
+
+#derive(@debug.Debug)
+pub(all) struct ErrorLogEntry {
+  timestamp_ms : Int64
+  request_id : String
+  app_slug : String
+  revision_seq : Int32
+  source : String
+  http_method : String
+  path : String
+  status : Int32
+  message : String
+}
+pub fn ErrorLogEntry::to_json_value(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostRoute {
+  ControlPlane
+  ActiveApp(String)
+  RevisionPreview(String, Int32)
+}
+
+#derive(@debug.Debug)
+pub(all) struct RevisionRecord {
+  id : Int32
+  app_id : Int32
+  app_slug : String
+  seq : Int32
+  status : String
+  summary : String
+  frontend_sha256 : String?
+  wasm_sha256 : String?
+  db_path : String
+  clone_mode : String
+  pinned : Bool
+  verified : Bool
+  verify_summary : String?
+  expires_at_ms : Int64?
+  created_by : Int32
+  created_at_ms : Int64
+}
+
+#derive(@debug.Debug)
+pub(all) struct RuntimeLogEntry {
+  timestamp_ms : Int64
+  request_id : String
+  app_slug : String
+  revision_seq : Int32
+  http_method : String
+  path : String
+  status : Int32
+  duration_ms : Int32
+  stderr : String
+}
+pub fn RuntimeLogEntry::to_json_value(Self) -> @json.Json
+
+pub struct SecretSealer {
+  enc_key : Bytes
+  mac_key : Bytes
+}
+pub fn SecretSealer::from_master_secret(String) -> Self raise CercisError
+pub fn SecretSealer::hash_api_token(Self, String) -> String
+pub fn SecretSealer::hash_app_user_token(Self, Int32, String) -> String
+pub fn SecretSealer::open(Self, String) -> String raise CercisError
+pub fn SecretSealer::seal(Self, String) -> String
+
+#derive(@debug.Debug)
+pub(all) struct UserRecord {
+  id : Int32
+  username : String
+  email : String
+  password_hash : String
+  role : UserRole
+  disabled : Bool
+  created_at_ms : Int64
+}
+pub fn UserRecord::to_public_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UserRole {
+  Admin
+  Member
+}
+pub fn UserRole::as_str(Self) -> String
+pub fn UserRole::from_str(String) -> Self
+
+// Type aliases
+
+// Traits

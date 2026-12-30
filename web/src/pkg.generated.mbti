@@ -6,6 +6,12 @@ package "worktools/cercis_moonbit_web/src"
 // Errors
 
 // Types and methods
+type ConsoleOp
+
+#derive(Eq)
+type ConsoleStore
+
+type GlobalEvent
 
 // Type aliases
 

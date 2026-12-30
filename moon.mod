@@ -13,6 +13,7 @@ keywords = [ "paas", "wasi", "sqlite", "snapshot", "cow", "moonbit" ]
 description = "Single-node full-stack snapshot app platform in MoonBit (Static Frontend + WASI Backend + SQLite CoW Database Branching)"
 
 preferred_target = "native"
+
 import {
   "daqing/sqlite@0.4.0",
   "cc06b/mooncry@0.95.0",

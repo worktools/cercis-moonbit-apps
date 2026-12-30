@@ -12,6 +12,4 @@ import {
 
 supported_targets = "native"
 
-pkgtype(
-  kind: "executable",
-)
+pkgtype(kind: "executable")

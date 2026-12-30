@@ -1,27 +1,30 @@
 ///|
 /// Per-app SQLite CoW Database Branching, incremental SQL migrations,
 /// snapshots/restore, read-only SQL queries, and isolated per-app end-user auth tables.
-
 pub struct AppDbManager {
   dbs_dir : String
 }
 
+///|
 pub fn AppDbManager::new(dbs_dir : String) -> AppDbManager {
   { dbs_dir, }
 }
 
+///|
 pub fn AppDbManager::prod_db_path(self : AppDbManager, slug : String) -> String {
   "\{self.dbs_dir}/app_\{slug}_prod.db"
 }
 
+///|
 pub fn AppDbManager::preview_db_path(
   self : AppDbManager,
   slug : String,
-  seq : Int,
+  seq : Int32,
 ) -> String {
   "\{self.dbs_dir}/app_\{slug}_r\{seq}.db"
 }
 
+///|
 pub fn AppDbManager::snapshot_db_path(
   self : AppDbManager,
   slug : String,
@@ -42,20 +45,18 @@ pub fn AppDbManager::snapshot_db_path(
 pub async fn AppDbManager::ensure_app_db(
   self : AppDbManager,
   db_path : String,
-) -> Result[Unit, @core.CercisError] {
-  try {
-    @fs.mkdir(self.dbs_dir, recursive=true, allow_existing=true)
-  } catch {
+) -> Unit raise @core.CercisError {
+  @fs.mkdir(self.dbs_dir, recursive=true, allow_existing=true) catch {
     err =>
-      return Err(
-        @core.CercisError::internal("create dbs dir '\{self.dbs_dir}': \{err}"),
+      raise @core.CercisError::internal(
+        "create dbs dir '\{self.dbs_dir}': \{err}",
       )
   }
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d
     None =>
-      return Err(
-        @core.CercisError::internal("open app sqlite db '\{db_path}' failed"),
+      raise @core.CercisError::internal(
+        "open app sqlite db '\{db_path}' failed",
       )
   }
   let _ = db.exec("PRAGMA journal_mode=WAL;")
@@ -87,9 +88,9 @@ pub async fn AppDbManager::ensure_app_db(
   let ok = db.exec(ddl)
   db.close()
   if ok {
-    Ok(())
+    ()
   } else {
-    Err(@core.CercisError::internal("init app db internal tables failed"))
+    raise @core.CercisError::internal("init app db internal tables failed")
   }
 }
 
@@ -100,7 +101,7 @@ pub async fn AppDbManager::fork_db_cow(
   self : AppDbManager,
   src_path : String,
   dst_path : String,
-) -> Result[String, @core.CercisError] {
+) -> String raise @core.CercisError {
   let _ = self
   match @sqlite.Database::open(src_path) {
     Some(db) => {
@@ -108,8 +109,8 @@ pub async fn AppDbManager::fork_db_cow(
       db.close()
     }
     None =>
-      return Err(
-        @core.CercisError::not_found("source sqlite db '\{src_path}' not found"),
+      raise @core.CercisError::not_found(
+        "source sqlite db '\{src_path}' not found",
       )
   }
   // Try macOS APFS CoW (`cp -c`) first, then Linux Btrfs/XFS CoW (`cp --reflink=auto`).
@@ -125,7 +126,7 @@ pub async fn AppDbManager::fork_db_cow(
     _ => false
   }
   if cow_mac {
-    return Ok("reflink")
+    return "reflink"
   }
   let cow_linux = try {
     let r = @process.run(
@@ -139,15 +140,19 @@ pub async fn AppDbManager::fork_db_cow(
     _ => false
   }
   if cow_linux {
-    return Ok("reflink")
+    return "reflink"
   }
   try {
     let data = @fs.read_binary(src_path)
-    @fs.write_binary(dst_path, data, create_mode=@fs.CreateMode::CreateOrTruncate)
-    Ok("copy")
+    @fs.write_binary(
+      dst_path,
+      data,
+      create_mode=@fs.CreateMode::CreateOrTruncate,
+    )
+    "copy"
   } catch {
     err =>
-      Err(@core.CercisError::internal("copy sqlite db '\{src_path}': \{err}"))
+      raise @core.CercisError::internal("copy sqlite db '\{src_path}': \{err}")
   }
 }
 
@@ -157,25 +162,22 @@ pub fn apply_sql_migrations(
   db_path : String,
   migrations : Array[(String, String)],
   allow_destructive : Bool,
-) -> Result[(Array[String], Array[String]), @core.CercisError] {
+) -> (Array[String], Array[String]) raise @core.CercisError {
   let applied : Array[String] = []
   let skipped : Array[String] = []
   if migrations.is_empty() {
-    return Ok((applied, skipped))
+    return (applied, skipped)
   }
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d
     None =>
-      return Err(
-        @core.CercisError::internal("open sqlite db '\{db_path}' failed"),
-      )
+      raise @core.CercisError::internal("open sqlite db '\{db_path}' failed")
   }
   for mig in migrations {
     let (name, sql) = mig
     let digest = @core.sha256_str_hex(sql)
     let mut already = false
-    match
-      db.prepare("SELECT sha256 FROM _cercis_migrations WHERE name = ?") {
+    match db.prepare("SELECT sha256 FROM _cercis_migrations WHERE name = ?") {
       Some(stmt) => {
         let _ = stmt.bind_all([sql_text(name)])
         if stmt.step() {
@@ -183,10 +185,8 @@ pub fn apply_sql_migrations(
           if prev != digest {
             stmt.finalize()
             db.close()
-            return Err(
-              @core.CercisError::conflict(
-                "migration '\{name}' checksum mismatch (already applied with different content)",
-              ),
+            raise @core.CercisError::conflict(
+              "migration '\{name}' checksum mismatch (already applied with different content)",
             )
           }
           already = true
@@ -203,10 +203,8 @@ pub fn apply_sql_migrations(
       let findings = @core.detect_destructive_sql(sql)
       if !findings.is_empty() {
         db.close()
-        return Err(
-          @core.CercisError::bad_request(
-            "destructive migration blocked in '\{name}': \{findings[0]} (pass allow_destructive=true to override)",
-          ),
+        raise @core.CercisError::bad_request(
+          "destructive migration blocked in '\{name}': \{findings[0]} (pass allow_destructive=true to override)",
         )
       }
     }
@@ -214,8 +212,8 @@ pub fn apply_sql_migrations(
     if !db.exec(sql) {
       let _ = db.rollback()
       db.close()
-      return Err(
-        @core.CercisError::bad_request("migration '\{name}' SQL execution failed"),
+      raise @core.CercisError::bad_request(
+        "migration '\{name}' SQL execution failed",
       )
     }
     match
@@ -237,18 +235,18 @@ pub fn apply_sql_migrations(
     applied.push(name)
   }
   db.close()
-  Ok((applied, skipped))
+  (applied, skipped)
 }
 
 ///|
 /// List user tables and their row counts in an app SQLite DB (hides `sqlite_*` and `_cercis_*`).
 pub fn list_app_tables(
   db_path : String,
-) -> Result[Array[(String, Int)], @core.CercisError] {
+) -> Array[(String, Int32)] raise @core.CercisError {
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d
     None =>
-      return Err(@core.CercisError::not_found("sqlite db '\{db_path}' not found"))
+      raise @core.CercisError::not_found("sqlite db '\{db_path}' not found")
   }
   let names : Array[String] = []
   match
@@ -263,7 +261,7 @@ pub fn list_app_tables(
     }
     None => ()
   }
-  let out : Array[(String, Int)] = []
+  let out : Array[(String, Int32)] = []
   for tbl in names {
     let mut cnt = 0
     match db.query("SELECT COUNT(*) FROM \"\{tbl}\"") {
@@ -278,7 +276,7 @@ pub fn list_app_tables(
     out.push((tbl, cnt))
   }
   db.close()
-  Ok(out)
+  out
 }
 
 ///|
@@ -287,27 +285,25 @@ pub fn query_app_sql(
   db_path : String,
   sql : String,
   allow_write : Bool,
-) -> Result[Array[Json], @core.CercisError] {
+) -> Array[Json] raise @core.CercisError {
   if !allow_write && !@core.is_read_only_sql(sql) {
-    return Err(
-      @core.CercisError::forbidden(
-        "mutating SQL blocked in read-only mode; pass allow_write=true (Owner/Admin only)",
-      ),
+    raise @core.CercisError::forbidden(
+      "mutating SQL blocked in read-only mode; pass allow_write=true (Owner/Admin only)",
     )
   }
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d
     None =>
-      return Err(@core.CercisError::not_found("sqlite db '\{db_path}' not found"))
+      raise @core.CercisError::not_found("sqlite db '\{db_path}' not found")
   }
   let rows : Array[Json] = []
   if allow_write && !@core.is_read_only_sql(sql) {
     let ok = db.exec(sql)
     db.close()
     return if ok {
-      Ok(rows)
+      rows
     } else {
-      Err(@core.CercisError::bad_request("SQL write execution failed"))
+      raise @core.CercisError::bad_request("SQL write execution failed")
     }
   }
   match db.query(sql) {
@@ -333,14 +329,14 @@ pub fn query_app_sql(
     None => {
       if allow_write && db.exec(sql) {
         db.close()
-        return Ok(rows)
+        return rows
       }
       db.close()
-      return Err(@core.CercisError::bad_request("SQL query failed"))
+      raise @core.CercisError::bad_request("SQL query failed")
     }
   }
   db.close()
-  Ok(rows)
+  rows
 }
 
 ///|
@@ -351,19 +347,11 @@ pub async fn AppDbManager::list_snapshots(
 ) -> Array[Json] {
   let out : Array[Json] = []
   let prefix = "app_\{slug}_snap_"
-  let entries = try {
-    @fs.readdir(self.dbs_dir, sort=true)
-  } catch {
-    _ => []
-  }
+  let entries = @fs.readdir(self.dbs_dir, sort=true) catch { _ => [] }
   for name in entries {
     if name.has_prefix(prefix) && name.has_suffix(".db") {
       let full = "\{self.dbs_dir}/\{name}"
-      let sz = try {
-        @fs.file_size(full)
-      } catch {
-        _ => 0L
-      }
+      let sz = @fs.file_size(full) catch { _ => 0L }
       let m : Map[String, Json] = Map([])
       m["name"] = Json::string(name)
       m["kind"] = Json::string("sqlite_cow")
@@ -380,16 +368,14 @@ pub async fn AppDbManager::create_snapshot(
   self : AppDbManager,
   slug : String,
   label : String,
-) -> Result[(String, String), @core.CercisError] {
+) -> (String, String) raise @core.CercisError {
   let src = self.prod_db_path(slug)
   let dst = self.snapshot_db_path(slug, label)
-  match self.fork_db_cow(src, dst) {
-    Ok(mode) => {
-      let base = dst.clamped_view(start=self.dbs_dir.length() + 1, end=dst.length()).to_owned()
-      Ok((base, mode))
-    }
-    Err(e) => Err(e)
-  }
+  let mode = self.fork_db_cow(src, dst)
+  let base = dst
+    .clamped_view(start=self.dbs_dir.length() + 1, end=dst.length())
+    .to_owned()
+  (base, mode)
 }
 
 ///|
@@ -398,56 +384,50 @@ pub async fn AppDbManager::restore_snapshot(
   self : AppDbManager,
   slug : String,
   snapshot_name : String,
-) -> Result[String, @core.CercisError] {
+) -> String raise @core.CercisError {
   let expected_prefix = "app_\{slug}_snap_"
   if !snapshot_name.has_prefix(expected_prefix) || snapshot_name.contains("/") {
-    return Err(
-      @core.CercisError::bad_request("invalid snapshot name '\{snapshot_name}'"),
+    raise @core.CercisError::bad_request(
+      "invalid snapshot name '\{snapshot_name}'",
     )
   }
   let snap_path = "\{self.dbs_dir}/\{snapshot_name}"
   let prod_path = self.prod_db_path(slug)
-  let safety_name = match self.create_snapshot(slug, "pre_restore") {
-    Ok((n, _)) => n
-    Err(e) => return Err(e)
-  }
+  let (safety_name, _) = self.create_snapshot(slug, "pre_restore")
   let tmp_path = "\{prod_path}.restoring"
-  match self.fork_db_cow(snap_path, tmp_path) {
-    Err(e) => return Err(e)
-    Ok(_) => ()
-  }
+  let _ = self.fork_db_cow(snap_path, tmp_path)
   try {
     @fs.remove("\{prod_path}-wal", allow_missing=true)
     @fs.remove("\{prod_path}-shm", allow_missing=true)
     @fs.rename(tmp_path, prod_path, replace=true)
   } catch {
     err =>
-      return Err(
-        @core.CercisError::internal("swap restored sqlite db failed: \{err}"),
+      raise @core.CercisError::internal(
+        "swap restored sqlite db failed: \{err}",
       )
   }
-  Ok(safety_name)
+  safety_name
 }
 
 // --- Per-App Isolated End-User Auth (`_cercis_auth_*`) ---
 
+///|
 pub fn app_auth_create_user(
   db_path : String,
   username : String,
   email : String,
   password_hash : String,
   role : String,
-) -> Result[@core.AppEndUser, @core.CercisError] {
+) -> @core.AppEndUser raise @core.CercisError {
   let uname = username.trim().to_owned().to_lower()
   if uname.length() < 2 {
-    return Err(
-      @core.CercisError::bad_request("username must be at least 2 characters"),
+    raise @core.CercisError::bad_request(
+      "username must be at least 2 characters",
     )
   }
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d
-    None =>
-      return Err(@core.CercisError::not_found("app db '\{db_path}' not found"))
+    None => raise @core.CercisError::not_found("app db '\{db_path}' not found")
   }
   let uid = "u_\{@core.random_hex(8)}"
   let now = @core.now_ms()
@@ -468,29 +448,27 @@ pub fn app_auth_create_user(
       stmt.finalize()
       db.close()
       if !ok {
-        return Err(
-          @core.CercisError::conflict("end-user '\{uname}' already exists"),
-        )
+        raise @core.CercisError::conflict("end-user '\{uname}' already exists")
       }
-      Ok({ id: uid, username: uname, email, role, created_at_ms: now })
+      { id: uid, username: uname, email, role, created_at_ms: now, }
     }
     None => {
       db.close()
-      Err(@core.CercisError::internal("prepare insert app user failed"))
+      raise @core.CercisError::internal("prepare insert app user failed")
     }
   }
 }
 
+///|
 pub fn app_auth_authenticate(
   db_path : String,
   username : String,
   password : String,
-) -> Result[@core.AppEndUser, @core.CercisError] {
+) -> @core.AppEndUser raise @core.CercisError {
   let uname = username.trim().to_owned().to_lower()
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d
-    None =>
-      return Err(@core.CercisError::not_found("app db '\{db_path}' not found"))
+    None => raise @core.CercisError::not_found("app db '\{db_path}' not found")
   }
   let found = match
     db.prepare(
@@ -517,11 +495,12 @@ pub fn app_auth_authenticate(
   }
   db.close()
   match found {
-    Some((u, phash)) if @core.verify_password(password, phash) => Ok(u)
-    _ => Err(@core.CercisError::unauthorized("invalid username or password"))
+    Some((u, phash)) if @core.verify_password(password, phash) => u
+    _ => raise @core.CercisError::unauthorized("invalid username or password")
   }
 }
 
+///|
 pub fn app_auth_create_session(
   db_path : String,
   token_hmac : String,
@@ -553,6 +532,7 @@ pub fn app_auth_create_session(
   }
 }
 
+///|
 pub fn app_auth_verify_session(
   db_path : String,
   token_hmac : String,
@@ -590,6 +570,7 @@ pub fn app_auth_verify_session(
   res
 }
 
+///|
 pub fn app_auth_delete_session(db_path : String, token_hmac : String) -> Unit {
   match @sqlite.Database::open(db_path) {
     Some(db) => {
@@ -608,6 +589,7 @@ pub fn app_auth_delete_session(db_path : String, token_hmac : String) -> Unit {
   }
 }
 
+///|
 pub fn app_auth_update_password(
   db_path : String,
   user_id : String,
@@ -632,6 +614,7 @@ pub fn app_auth_update_password(
   }
 }
 
+///|
 pub fn app_auth_list_users(db_path : String) -> Array[@core.AppEndUser] {
   let out : Array[@core.AppEndUser] = []
   let db = match @sqlite.Database::open(db_path) {
@@ -660,6 +643,7 @@ pub fn app_auth_list_users(db_path : String) -> Array[@core.AppEndUser] {
   out
 }
 
+///|
 pub fn app_auth_delete_user(db_path : String, username : String) -> Bool {
   let db = match @sqlite.Database::open(db_path) {
     Some(d) => d

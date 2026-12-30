@@ -1,44 +1,57 @@
 ///|
+fn[T] fails(f : () -> T raise @core.CercisError) -> Bool {
+  try {
+    let _ = f()
+    false
+  } catch {
+    _ => true
+  }
+}
+
+///|
 test "slug validation and wildcard host routing" {
-  assert_true(@core.validate_app_slug("notes") is Ok(_))
-  assert_true(@core.validate_app_slug("my-app-2") is Ok(_))
-  assert_true(@core.validate_app_slug("bad--slug") is Err(_))
-  assert_true(@core.validate_app_slug("admin") is Err(_))
-  assert_true(@core.validate_app_slug("a") is Err(_))
+  @core.validate_app_slug("notes")
+  @core.validate_app_slug("my-app-2")
+  assert_true(fails(() => @core.validate_app_slug("bad--slug")))
+  assert_true(fails(() => @core.validate_app_slug("admin")))
+  assert_true(fails(() => @core.validate_app_slug("a")))
 
   let consoles = ["cercis.topix.im"]
   assert_eq(
     @core.classify_host("cercis.topix.im", "apps.topix.im", consoles),
-    Ok(@core.ControlPlane),
+    @core.ControlPlane,
   )
   assert_eq(
     @core.classify_host("notes.apps.topix.im", "apps.topix.im", consoles),
-    Ok(@core.ActiveApp("notes")),
+    @core.ActiveApp("notes"),
   )
   assert_eq(
     @core.classify_host("rev7--notes.apps.topix.im", "apps.topix.im", consoles),
-    Ok(@core.RevisionPreview("notes", 7)),
+    @core.RevisionPreview("notes", 7),
   )
   assert_true(
-    @core.classify_host("a.b.apps.topix.im", "apps.topix.im", consoles) is Err(_),
+    fails(() => {
+      @core.classify_host("a.b.apps.topix.im", "apps.topix.im", consoles)
+    }),
   )
 }
 
 ///|
 test "schedule interval parsing and SQL safety guards" {
-  assert_eq(@core.parse_interval_secs("30s"), Ok(30))
-  assert_eq(@core.parse_interval_secs("5m"), Ok(300))
-  assert_eq(@core.parse_interval_secs("1h"), Ok(3600))
-  assert_eq(@core.parse_interval_secs("24h"), Ok(86400))
-  assert_true(@core.parse_interval_secs("10s") is Err(_))
+  inspect(@core.parse_interval_secs("30s"), content="30")
+  inspect(@core.parse_interval_secs("5m"), content="300")
+  inspect(@core.parse_interval_secs("1h"), content="3600")
+  inspect(@core.parse_interval_secs("24h"), content="86400")
+  assert_true(fails(() => @core.parse_interval_secs("10s")))
 
   assert_true(@core.is_read_only_sql("SELECT * FROM notes LIMIT 10"))
   assert_false(@core.is_read_only_sql("DELETE FROM notes"))
   assert_false(@core.is_read_only_sql("SELECT 1; DROP TABLE notes"))
-  assert_true(@core.detect_destructive_sql("DROP TABLE notes").length() == 1)
-  assert_true(@core.detect_destructive_sql("DELETE FROM notes").length() == 1)
-  assert_true(
-    @core.detect_destructive_sql("DELETE FROM notes WHERE id = 1").length() == 0,
+  assert_eq(@core.detect_destructive_sql("DROP TABLE notes").length(), 1)
+  assert_eq(@core.detect_destructive_sql("DELETE FROM notes").length(), 1)
+  assert_eq(
+    @core.detect_destructive_sql("DELETE FROM notes WHERE id = 1").length(),
+    0,
   )
 }
 
@@ -46,17 +59,17 @@ test "schedule interval parsing and SQL safety guards" {
 test "sealer round-trip and salted password verification" {
   let sealer = @core.SecretSealer::from_master_secret(
     "cercis-moonbit-test-master-secret-key",
-  ).unwrap()
+  )
   let env_val = sealer.seal("super-secret-value")
-  assert_eq(sealer.open(env_val), Ok("super-secret-value"))
+  inspect(sealer.open(env_val), content="super-secret-value")
 
-  let ph = @core.hash_password("my-strong-pass-123").unwrap()
+  let ph = @core.hash_password("my-strong-pass-123")
   assert_true(@core.verify_password("my-strong-pass-123", ph))
   assert_false(@core.verify_password("wrong-pass-123", ph))
 }
 
 ///|
-test "manifest json parse and round-trip" {
+test "manifest json parse and error envelope snapshot" {
   let raw =
     #|{
     #|  "app": { "slug": "notes", "name": "MoonBit Notes" },
@@ -72,11 +85,19 @@ test "manifest json parse and round-trip" {
     #|    { "name": "nightly", "every": "24h" }
     #|  ]
     #|}
-  let m = @core.CercisManifest::parse_json(raw).unwrap()
-  assert_eq(m.slug, "notes")
+  let m = @core.CercisManifest::parse_json(raw)
+  inspect(m.slug, content="notes")
   assert_eq(m.auth_mode, @core.CercisUsers)
   assert_eq(m.auth_protect_api, @core.Required)
-  assert_eq(m.schedules.length(), 1)
-  assert_eq(m.schedules[0].every_secs, 86400)
-  assert_eq(m.schedules[0].path, "/_cercis/cron/nightly")
+  inspect(m.schedules.length(), content="1")
+  inspect(m.schedules[0].every_secs, content="86400")
+  inspect(m.schedules[0].path, content="/_cercis/cron/nightly")
+
+  let err_json = @core.CercisError::not_found("app 'ghost' not found")
+    .to_json_value()
+    .stringify()
+  inspect(
+    err_json,
+    content="{\"ok\":false,\"error\":{\"code\":\"E_NOT_FOUND\",\"message\":\"app 'ghost' not found\"}}",
+  )
 }

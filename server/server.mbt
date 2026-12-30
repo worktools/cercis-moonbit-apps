@@ -1,7 +1,11 @@
 ///|
 /// Unified single-port Control Plane + Wildcard Subdomain Data Plane HTTP Server
 /// built on `moonbitlang/core/async/http` + `daqing/sqlite` + WASI runner.
+///
+/// Uses idiomatic MoonBit 1.0 direct-style `raise @core.CercisError` error handling,
+/// catching domain errors once at the HTTP request boundary.
 
+///|
 pub(all) struct ServerConfig {
   listen : String
   base_domain : String
@@ -13,6 +17,7 @@ pub(all) struct ServerConfig {
   allow_open_registration : Bool
 }
 
+///|
 pub struct ServerState {
   config : ServerConfig
   store : @storage.PlatformStore
@@ -21,38 +26,35 @@ pub struct ServerState {
   sealer : @core.SecretSealer
 }
 
+///|
 pub async fn ServerState::init(
   config : ServerConfig,
-) -> Result[ServerState, @core.CercisError] {
+) -> ServerState raise @core.CercisError {
   try {
     @fs.mkdir(config.data_dir, recursive=true, allow_existing=true)
     @fs.mkdir("\{config.data_dir}/dbs", recursive=true, allow_existing=true)
     @fs.mkdir("\{config.data_dir}/blobs", recursive=true, allow_existing=true)
   } catch {
     err =>
-      return Err(
-        @core.CercisError::internal(
-          "init data_dir '\{config.data_dir}': \{err}",
-        ),
+      raise @core.CercisError::internal(
+        "init data_dir '\{config.data_dir}': \{err}",
       )
   }
-  let sealer = match @core.SecretSealer::from_master_secret(config.master_secret) {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
-  let store = match @storage.PlatformStore::open("\{config.data_dir}/platform_meta.db") {
-    Ok(s) => s
-    Err(e) => return Err(e)
-  }
+  let sealer = @core.SecretSealer::from_master_secret(config.master_secret)
+  let store = @storage.PlatformStore::open(
+    "\{config.data_dir}/platform_meta.db",
+  )
   let db_mgr = @storage.AppDbManager::new("\{config.data_dir}/dbs")
   let blobs = @storage.BlobStore::new("\{config.data_dir}/blobs")
-  Ok({ config, store, db_mgr, blobs, sealer })
+  { config, store, db_mgr, blobs, sealer, }
 }
 
+///|
 pub fn ServerState::close(self : ServerState) -> Unit {
   self.store.close()
 }
 
+///|
 pub fn ServerState::format_url(
   self : ServerState,
   subdomain : String?,
@@ -69,10 +71,12 @@ pub fn ServerState::format_url(
   "\{self.config.public_scheme}://\{host}"
 }
 
+///|
 fn ci(name : String) -> @http.CaseInsensitiveString {
   @http.CaseInsensitiveString(name)
 }
 
+///|
 fn header_get(
   headers : Map[@http.CaseInsensitiveString, String],
   name : String,
@@ -80,7 +84,8 @@ fn header_get(
   headers.get(ci(name))
 }
 
-fn parse_int_or_zero(s : String) -> Int {
+///|
+fn parse_int_or_zero(s : String) -> Int32 {
   let mut acc = 0
   for c in s {
     if c < '0' || c > '9' {
@@ -91,6 +96,7 @@ fn parse_int_or_zero(s : String) -> Int {
   acc
 }
 
+///|
 fn strip_query(path : String) -> (String, String) {
   match path.find("?") {
     Some(idx) =>
@@ -102,6 +108,7 @@ fn strip_query(path : String) -> (String, String) {
   }
 }
 
+///|
 fn query_param(query : String, key : String) -> String? {
   if query.is_empty() {
     return None
@@ -122,6 +129,7 @@ fn query_param(query : String, key : String) -> String? {
   None
 }
 
+///|
 fn json_str(m : Map[String, Json], key : String) -> String? {
   match m.get(key) {
     Some(String(s)) => Some(s)
@@ -129,13 +137,15 @@ fn json_str(m : Map[String, Json], key : String) -> String? {
   }
 }
 
-fn json_int(m : Map[String, Json], key : String) -> Int? {
+///|
+fn json_int(m : Map[String, Json], key : String) -> Int32? {
   match m.get(key) {
     Some(Number(n, ..)) => Some(n.to_int())
     _ => None
   }
 }
 
+///|
 fn json_bool(m : Map[String, Json], key : String) -> Bool? {
   match m.get(key) {
     Some(True) => Some(true)
@@ -144,12 +154,13 @@ fn json_bool(m : Map[String, Json], key : String) -> Bool? {
   }
 }
 
+///|
 async fn send_json(
   conn : @http.ServerConnection,
-  status : Int,
+  status : Int32,
   value : Json,
-  extra? : Map[@http.CaseInsensitiveString, String] = Map([]),
-  cookies? : Array[@http.Cookie] = [],
+  extra~ : Map[@http.CaseInsensitiveString, String] = Map([]),
+  cookies~ : Array[@http.Cookie] = [],
 ) -> Unit {
   let hdrs : Map[@http.CaseInsensitiveString, String] = Map([])
   hdrs[ci("content-type")] = "application/json; charset=utf-8"
@@ -157,16 +168,22 @@ async fn send_json(
     hdrs[k] = v
   }
   let body = @core.utf8_bytes(value.stringify())
-  conn.send_response(status, reason_phrase(status), extra_headers=hdrs, cookies~)
+  conn.send_response(
+    status,
+    reason_phrase(status),
+    extra_headers=hdrs,
+    cookies~,
+  )
   conn.write(body)
   conn.end_response()
 }
 
+///|
 async fn send_html(
   conn : @http.ServerConnection,
-  status : Int,
+  status : Int32,
   html : String,
-  extra? : Map[@http.CaseInsensitiveString, String] = Map([]),
+  extra~ : Map[@http.CaseInsensitiveString, String] = Map([]),
 ) -> Unit {
   let hdrs : Map[@http.CaseInsensitiveString, String] = Map([])
   hdrs[ci("content-type")] = "text/html; charset=utf-8"
@@ -178,24 +195,16 @@ async fn send_html(
   conn.end_response()
 }
 
+///|
 async fn send_error(
   conn : @http.ServerConnection,
   err : @core.CercisError,
 ) -> Unit {
-  let code = match err.code {
-    "E_BAD_REQUEST" => 400
-    "E_UNAUTHORIZED" => 401
-    "E_FORBIDDEN" => 403
-    "E_NOT_FOUND" => 404
-    "E_CONFLICT" => 409
-    "E_GONE" => 410
-    "E_TIMEOUT" => 504
-    _ => 500
-  }
-  send_json(conn, code, err.to_json_value())
+  send_json(conn, err.http_status(), err.to_json_value())
 }
 
-fn reason_phrase(status : Int) -> String {
+///|
+fn reason_phrase(status : Int32) -> String {
   match status {
     200 => "OK"
     201 => "Created"
@@ -211,33 +220,37 @@ fn reason_phrase(status : Int) -> String {
   }
 }
 
+///|
 async fn read_json_body(
   conn : @http.ServerConnection,
-) -> Result[Map[String, Json], @core.CercisError] {
-  let raw = try {
-    conn.read_all()
-  } catch {
-    _ => return Err(@core.CercisError::bad_request("failed to read request body"))
+) -> Map[String, Json] raise @core.CercisError {
+  let raw = conn.read_all() catch {
+    _ => raise @core.CercisError::bad_request("failed to read request body")
   }
   let text = @utf8.decode_lossy(raw)
   if text.trim().is_empty() {
-    return Ok(Map([]))
+    return Map([])
   }
   let parsed = @json.parse(text) catch {
-    err => return Err(@core.CercisError::bad_request("invalid JSON body: \{err}"))
+    err => raise @core.CercisError::bad_request("invalid JSON body: \{err}")
   }
   match parsed {
-    Object(m) => Ok(m)
-    _ => Err(@core.CercisError::bad_request("JSON body must be an object"))
+    Object(m) => m
+    _ => raise @core.CercisError::bad_request("JSON body must be an object")
   }
 }
 
-fn extract_bearer(headers : Map[@http.CaseInsensitiveString, String]) -> String? {
+///|
+fn extract_bearer(
+  headers : Map[@http.CaseInsensitiveString, String],
+) -> String? {
   match header_get(headers, "authorization") {
     Some(v) => {
       let s = v.trim().to_owned()
       if s.has_prefix("Bearer ") || s.has_prefix("bearer ") {
-        Some(s.clamped_view(start=7, end=s.length()).to_owned().trim().to_owned())
+        Some(
+          s.clamped_view(start=7, end=s.length()).to_owned().trim().to_owned(),
+        )
       } else {
         None
       }
@@ -246,6 +259,7 @@ fn extract_bearer(headers : Map[@http.CaseInsensitiveString, String]) -> String?
   }
 }
 
+///|
 fn extract_cookie(
   headers : Map[@http.CaseInsensitiveString, String],
   name : String,
@@ -256,8 +270,16 @@ fn extract_cookie(
         let p = part.trim().to_owned()
         match p.find("=") {
           Some(idx) => {
-            let k = p.clamped_view(start=0, end=idx).to_owned().trim().to_owned()
-            let v = p.clamped_view(start=idx + 1, end=p.length()).to_owned().trim().to_owned()
+            let k = p
+              .clamped_view(start=0, end=idx)
+              .to_owned()
+              .trim()
+              .to_owned()
+            let v = p
+              .clamped_view(start=idx + 1, end=p.length())
+              .to_owned()
+              .trim()
+              .to_owned()
             if k == name {
               return Some(v)
             }
@@ -271,18 +293,19 @@ fn extract_cookie(
   }
 }
 
+///|
 fn authenticate_platform_user(
   state : ServerState,
   headers : Map[@http.CaseInsensitiveString, String],
-) -> Result[@core.UserRecord, @core.CercisError] {
+) -> @core.UserRecord raise @core.CercisError {
   match extract_bearer(headers) {
     Some(tok) => {
       let hmac = state.sealer.hash_api_token(tok)
       match state.store.get_user_by_token_hmac(hmac) {
-        Some(u) => return Ok(u)
+        Some(u) => return u
         None =>
           match state.store.get_user_by_session_hmac(hmac) {
-            Some(u) => return Ok(u)
+            Some(u) => return u
             None => ()
           }
       }
@@ -293,56 +316,60 @@ fn authenticate_platform_user(
     Some(sess) => {
       let hmac = state.sealer.hash_api_token(sess)
       match state.store.get_user_by_session_hmac(hmac) {
-        Some(u) => return Ok(u)
+        Some(u) => return u
         None => ()
       }
     }
     None => ()
   }
-  Err(@core.CercisError::unauthorized("authentication required"))
+  raise @core.CercisError::unauthorized("authentication required")
 }
 
+///|
 fn serialize_app(state : ServerState, app : @core.AppRecord) -> Json {
-  let m : Map[String, Json] = Map([])
-  m["id"] = Json::number(app.id.to_double())
-  m["slug"] = Json::string(app.slug)
-  m["name"] = Json::string(app.name)
-  m["owner_id"] = Json::number(app.owner_id.to_double())
-  m["active_revision_seq"] = match app.active_revision_seq {
+  let active_rev : Json = match app.active_revision_seq {
     Some(seq) => Json::number(seq.to_double())
     None => Json::null()
   }
-  m["active_url"] = Json::string(state.format_url(Some(app.slug)))
-  m["api_prefix"] = Json::string(app.api_prefix)
-  m["auth_mode"] = Json::string(app.auth_mode.as_str())
-  m["auth_allow_signup"] = Json::boolean(app.auth_allow_signup)
-  m["auth_protect_api"] = Json::string(app.auth_protect_api.as_str())
-  m["schedules"] = @json.parse(app.schedules_json) catch { _ => Json::array([]) }
-  m["created_at_ms"] = Json::number(app.created_at_ms.to_double())
-  m["updated_at_ms"] = Json::number(app.updated_at_ms.to_double())
-  Json::object(m)
+  let scheds : Json = @json.parse(app.schedules_json) catch {
+    _ => Json::array([])
+  }
+  {
+    "id": app.id,
+    "slug": app.slug,
+    "name": app.name,
+    "owner_id": app.owner_id,
+    "active_revision_seq": active_rev,
+    "active_url": state.format_url(Some(app.slug)),
+    "api_prefix": app.api_prefix,
+    "auth_mode": app.auth_mode.as_str(),
+    "auth_allow_signup": app.auth_allow_signup,
+    "auth_protect_api": app.auth_protect_api.as_str(),
+    "schedules": scheds,
+    "created_at_ms": app.created_at_ms.to_double(),
+    "updated_at_ms": app.updated_at_ms.to_double(),
+  }
 }
 
+///|
 fn serialize_rev(state : ServerState, rev : @core.RevisionRecord) -> Json {
-  let m : Map[String, Json] = Map([])
-  m["id"] = Json::number(rev.id.to_double())
-  m["app_slug"] = Json::string(rev.app_slug)
-  m["seq"] = Json::number(rev.seq.to_double())
-  m["status"] = Json::string(rev.status)
-  m["summary"] = Json::string(rev.summary)
-  m["clone_mode"] = Json::string(rev.clone_mode)
-  m["pinned"] = Json::boolean(rev.pinned)
-  m["verified"] = Json::boolean(rev.verified)
-  m["preview_url"] = Json::string(
-    state.format_url(Some("rev\{rev.seq}--\{rev.app_slug}")),
-  )
-  m["created_at_ms"] = Json::number(rev.created_at_ms.to_double())
-  Json::object(m)
+  {
+    "id": rev.id,
+    "app_slug": rev.app_slug,
+    "seq": rev.seq,
+    "status": rev.status,
+    "summary": rev.summary,
+    "clone_mode": rev.clone_mode,
+    "pinned": rev.pinned,
+    "verified": rev.verified,
+    "preview_url": state.format_url(Some("rev\{rev.seq}--\{rev.app_slug}")),
+    "created_at_ms": rev.created_at_ms.to_double(),
+  }
 }
 
 ///|
 /// Start the unified HTTP server and background 10s cron scheduler.
-pub async fn serve(state : ServerState) -> Unit raise {
+pub async fn serve(state : ServerState) -> Unit {
   let addr = @socket.Addr::parse(state.config.listen)
   let server = @http.Server::Server(addr, reuse_addr=true)
   println(
@@ -363,14 +390,15 @@ pub async fn serve(state : ServerState) -> Unit raise {
 }
 
 ///|
-/// Start the server on an ephemeral port (for integration tests) and return `(Server, actual_addr)`.
-pub async fn bind_server(state : ServerState) -> (@http.Server, String) raise {
+/// Bind the server on `state.config.listen` (supports `:0` ephemeral ports in tests).
+pub async fn bind_server(state : ServerState) -> (@http.Server, String) {
   let addr = @socket.Addr::parse(state.config.listen)
   let server = @http.Server::Server(addr, reuse_addr=true)
   let bound = server.local_addr().to_string()
   (server, bound)
 }
 
+///|
 pub async fn handle_request(
   state : ServerState,
   req : @http.RequestHeader,
@@ -380,20 +408,24 @@ pub async fn handle_request(
     Some(h) if !h.trim().is_empty() => h.trim().to_owned()
     _ => header_get(req.headers, "host").unwrap_or("")
   }
-  match
-    @core.classify_host(
-      raw_host,
-      state.config.base_domain,
-      state.config.console_hosts,
-    ) {
-    Ok(ControlPlane) => handle_control_plane(state, req, conn)
-    Ok(ActiveApp(slug)) => handle_tenant(state, slug, None, req, conn)
-    Ok(RevisionPreview(slug, seq)) =>
-      handle_tenant(state, slug, Some(seq), req, conn)
-    Err(e) => send_error(conn, e)
+  try {
+    match
+      @core.classify_host(
+        raw_host,
+        state.config.base_domain,
+        state.config.console_hosts,
+      ) {
+      ControlPlane => handle_control_plane(state, req, conn)
+      ActiveApp(slug) => handle_tenant(state, slug, None, req, conn)
+      RevisionPreview(slug, seq) =>
+        handle_tenant(state, slug, Some(seq), req, conn)
+    }
+  } catch {
+    err => send_error(conn, @core.CercisError::from_error(err))
   }
 }
 
+///|
 async fn handle_control_plane(
   state : ServerState,
   req : @http.RequestHeader,
@@ -403,62 +435,37 @@ async fn handle_control_plane(
   let meth = req.meth
 
   if meth == @http.Get && path == "/api/v1/health" {
-    let m : Map[String, Json] = Map([])
-    m["ok"] = Json::boolean(true)
-    m["engine"] = Json::string("cercis-moonbit-apps")
-    m["base_domain"] = Json::string(state.config.base_domain)
-    m["storage"] = Json::string("sqlite3-cow")
-    send_json(conn, 200, Json::object(m))
+    send_json(conn, 200, {
+      "ok": true,
+      "engine": "cercis-moonbit-apps",
+      "base_domain": state.config.base_domain,
+      "storage": "sqlite3-cow",
+    })
     return
   }
 
   // Caddy on-demand TLS check (`/api/v1/tls-ask?domain=...`).
   if meth == @http.Get && path == "/api/v1/tls-ask" {
     let domain = query_param(query, "domain").unwrap_or("")
-    match
-      @core.classify_host(
-        domain,
-        state.config.base_domain,
-        state.config.console_hosts,
-      ) {
-      Ok(_) => send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
-      Err(e) => send_error(conn, e)
-    }
+    let _ = @core.classify_host(
+      domain,
+      state.config.base_domain,
+      state.config.console_hosts,
+    )
+    send_json(conn, 200, { "ok": true })
     return
   }
 
   if meth == @http.Post && path == "/api/v1/auth/register" {
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     if state.store.user_count() > 0 && !state.config.allow_open_registration {
-      send_error(
-        conn,
-        @core.CercisError::forbidden("open registration is disabled"),
-      )
-      return
+      raise @core.CercisError::forbidden("open registration is disabled")
     }
     let username = json_str(body, "username").unwrap_or("")
     let email = json_str(body, "email").unwrap_or("")
     let password = json_str(body, "password").unwrap_or("")
-    let phash = match @core.hash_password(password) {
-      Ok(h) => h
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
-    let user = match state.store.create_user(username, email, phash) {
-      Ok(u) => u
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let phash = @core.hash_password(password)
+    let user = state.store.create_user(username, email, phash)
     let (sess_tok, _) = @core.generate_api_token()
     state.store.create_web_session(
       state.sealer.hash_api_token(sess_tok),
@@ -470,34 +477,23 @@ async fn handle_control_plane(
       path="/",
       http_only=true,
     )
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["user"] = user.to_public_json()
-    out["session_token"] = Json::string(sess_tok)
-    send_json(conn, 201, Json::object(out), cookies=[cookie])
+    send_json(
+      conn,
+      201,
+      { "ok": true, "user": user.to_public_json(), "session_token": sess_tok },
+      cookies=[cookie],
+    )
     return
   }
 
   if meth == @http.Post && path == "/api/v1/auth/login" {
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let username = json_str(body, "username").unwrap_or("")
     let password = json_str(body, "password").unwrap_or("")
     let user = match state.store.get_user_by_username(username) {
       Some(u) if !u.disabled && @core.verify_password(password, u.password_hash) =>
         u
-      _ => {
-        send_error(
-          conn,
-          @core.CercisError::unauthorized("invalid username or password"),
-        )
-        return
-      }
+      _ => raise @core.CercisError::unauthorized("invalid username or password")
     }
     let (sess_tok, _) = @core.generate_api_token()
     state.store.create_web_session(
@@ -510,11 +506,12 @@ async fn handle_control_plane(
       path="/",
       http_only=true,
     )
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["user"] = user.to_public_json()
-    out["session_token"] = Json::string(sess_tok)
-    send_json(conn, 200, Json::object(out), cookies=[cookie])
+    send_json(
+      conn,
+      200,
+      { "ok": true, "user": user.to_public_json(), "session_token": sess_tok },
+      cookies=[cookie],
+    )
     return
   }
 
@@ -523,75 +520,56 @@ async fn handle_control_plane(
       Some(s) => state.store.delete_web_session(state.sealer.hash_api_token(s))
       None => ()
     }
-    send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+    send_json(conn, 200, { "ok": true })
     return
   }
 
   if meth == @http.Get && path == "/api/v1/auth/me" {
     let bootstrap_needed = state.store.user_count() == 0
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["bootstrap_needed"] = Json::boolean(bootstrap_needed)
-    match authenticate_platform_user(state, req.headers) {
-      Ok(u) => {
-        out["authenticated"] = Json::boolean(true)
-        out["user"] = u.to_public_json()
-      }
-      Err(_) => {
-        out["authenticated"] = Json::boolean(false)
-        out["user"] = Json::null()
-      }
+    let authed_opt : @core.UserRecord? = Some(
+      authenticate_platform_user(state, req.headers),
+    ) catch {
+      _ => None
     }
-    send_json(conn, 200, Json::object(out))
+    match authed_opt {
+      Some(u) =>
+        send_json(conn, 200, {
+          "ok": true,
+          "bootstrap_needed": bootstrap_needed,
+          "authenticated": true,
+          "user": u.to_public_json(),
+        })
+      None =>
+        send_json(conn, 200, {
+          "ok": true,
+          "bootstrap_needed": bootstrap_needed,
+          "authenticated": false,
+          "user": Json::null(),
+        })
+    }
     return
   }
 
   // CLI Device Auth flow (`cercis login`)
   if meth == @http.Post && path == "/api/v1/auth/cli-device/start" {
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let label = json_str(body, "client_label").unwrap_or("cercis-cli")
     let cb = json_str(body, "callback_url")
     let (dev_code, user_code) = @core.generate_cli_device_codes()
     let exp = @core.now_ms() + 600000L
-    match state.store.create_cli_device(dev_code, user_code, label, cb, exp) {
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-      Ok(_) => ()
-    }
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["device_code"] = Json::string(dev_code)
-    out["user_code"] = Json::string(user_code)
-    out["authorize_url"] = Json::string(
-      "\{state.format_url(None)}/#/cli-auth?code=\{user_code}",
-    )
-    send_json(conn, 201, Json::object(out))
+    state.store.create_cli_device(dev_code, user_code, label, cb, exp)
+    send_json(conn, 201, {
+      "ok": true,
+      "device_code": dev_code,
+      "user_code": user_code,
+      "authorize_url": "\{state.format_url(None)}/#/cli-auth?code=\{user_code}",
+    })
     return
   }
 
   if meth == @http.Post && path == "/api/v1/auth/cli-device/approve" {
-    let user = match authenticate_platform_user(state, req.headers) {
-      Ok(u) => u
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let user = authenticate_platform_user(state, req.headers)
+    let body = read_json_body(conn)
     let code = json_str(body, "user_code").unwrap_or("")
     let (pat, prefix) = @core.generate_api_token()
     let _ = state.store.create_api_token(
@@ -601,131 +579,84 @@ async fn handle_control_plane(
       state.sealer.hash_api_token(pat),
     )
     let sealed_pat = state.sealer.seal(pat)
-    match
-      state.store.approve_cli_device(code, user.id, user.username, sealed_pat) {
-      Ok(_) =>
-        send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
-      Err(e) => send_error(conn, e)
-    }
+    let _ = state.store.approve_cli_device(
+      code,
+      user.id,
+      user.username,
+      sealed_pat,
+    )
+    send_json(conn, 200, { "ok": true })
     return
   }
 
   if meth == @http.Post && path == "/api/v1/auth/cli-device/poll" {
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let dev_code = json_str(body, "device_code").unwrap_or("")
     match state.store.poll_cli_device(dev_code) {
       Some(s) if s.status == "approved" => {
         let raw_tok = match s.issued_token {
-          Some(enc) =>
-            match state.sealer.open(enc) {
-              Ok(t) => t
-              Err(_) => ""
-            }
+          Some(enc) => state.sealer.open(enc) catch { _ => "" }
           None => ""
         }
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["status"] = Json::string("approved")
-        out["token"] = Json::string(raw_tok)
-        out["username"] = Json::string(s.approved_username.unwrap_or(""))
-        send_json(conn, 200, Json::object(out))
+        send_json(conn, 200, {
+          "ok": true,
+          "status": "approved",
+          "token": raw_tok,
+          "username": s.approved_username.unwrap_or(""),
+        })
       }
-      Some(s) => {
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["status"] = Json::string(s.status)
-        send_json(conn, 200, Json::object(out))
-      }
-      None =>
-        send_error(conn, @core.CercisError::not_found("unknown device_code"))
+      Some(s) => send_json(conn, 200, { "ok": true, "status": s.status })
+      None => raise @core.CercisError::not_found("unknown device_code")
     }
     return
   }
 
   if meth == @http.Post && path == "/api/v1/tokens" {
-    let user = match authenticate_platform_user(state, req.headers) {
-      Ok(u) => u
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let user = authenticate_platform_user(state, req.headers)
+    let body = read_json_body(conn)
     let name = json_str(body, "name").unwrap_or("cli")
     let (tok, prefix) = @core.generate_api_token()
-    match
-      state.store.create_api_token(
-        user.id,
-        name,
-        prefix,
-        state.sealer.hash_api_token(tok),
-      ) {
-      Ok(id) => {
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["id"] = Json::number(id.to_double())
-        out["token"] = Json::string(tok)
-        out["prefix"] = Json::string(prefix)
-        send_json(conn, 201, Json::object(out))
-      }
-      Err(e) => send_error(conn, e)
-    }
+    let id = state.store.create_api_token(
+      user.id,
+      name,
+      prefix,
+      state.sealer.hash_api_token(tok),
+    )
+    send_json(conn, 201, {
+      "ok": true,
+      "id": id,
+      "token": tok,
+      "prefix": prefix,
+    })
     return
   }
 
   if meth == @http.Get && path == "/api/v1/errors" {
-    let _ = match authenticate_platform_user(state, req.headers) {
-      Ok(u) => u
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
-    let errs = state.store.list_error_logs(None, query_param(query, "request_id"), 30)
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["errors"] = Json::array(errs.map(fn(e) { e.to_json_value() }))
-    send_json(conn, 200, Json::object(out))
+    let _ = authenticate_platform_user(state, req.headers)
+    let errs = state.store.list_error_logs(
+      None,
+      query_param(query, "request_id"),
+      30,
+    )
+    send_json(conn, 200, {
+      "ok": true,
+      "errors": Json::array(errs.map(fn(e) { e.to_json_value() })),
+    })
     return
   }
 
-  // Apps CRUD & sub-resources (`/api/v1/apps...`)
   if path == "/api/v1/apps" {
-    let user = match authenticate_platform_user(state, req.headers) {
-      Ok(u) => u
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let user = authenticate_platform_user(state, req.headers)
     if meth == @http.Get {
       let apps = state.store.list_apps()
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["apps"] = Json::array(apps.map(fn(a) { serialize_app(state, a) }))
-      send_json(conn, 200, Json::object(out))
+      send_json(conn, 200, {
+        "ok": true,
+        "apps": Json::array(apps.map(fn(a) { serialize_app(state, a) })),
+      })
       return
     }
     if meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let slug = json_str(body, "slug").unwrap_or("")
       let name = json_str(body, "name").unwrap_or(slug)
       let api_prefix = json_str(body, "api_prefix").unwrap_or("/api/")
@@ -737,45 +668,28 @@ async fn handle_control_plane(
         json_str(body, "auth_protect_api").unwrap_or("optional"),
       )
       let prod_db = state.db_mgr.prod_db_path(slug)
-      match state.db_mgr.ensure_app_db(prod_db) {
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-        Ok(_) => ()
-      }
-      match
-        state.store.create_app(
-          slug,
-          name,
-          user.id,
-          prod_db,
-          api_prefix,
-          auth_mode,
-          allow_signup,
-          protect_api,
-        ) {
-        Ok(app) => {
-          let out : Map[String, Json] = Map([])
-          out["ok"] = Json::boolean(true)
-          out["app"] = serialize_app(state, app)
-          out["db_engine"] = Json::string("sqlite3-cow")
-          send_json(conn, 201, Json::object(out))
-        }
-        Err(e) => send_error(conn, e)
-      }
+      state.db_mgr.ensure_app_db(prod_db)
+      let app = state.store.create_app(
+        slug,
+        name,
+        user.id,
+        prod_db,
+        api_prefix,
+        auth_mode,
+        allow_signup,
+        protect_api,
+      )
+      send_json(conn, 201, {
+        "ok": true,
+        "app": serialize_app(state, app),
+        "db_engine": "sqlite3-cow",
+      })
       return
     }
   }
 
   if path.has_prefix("/api/v1/apps/") {
-    let user = match authenticate_platform_user(state, req.headers) {
-      Ok(u) => u
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let user = authenticate_platform_user(state, req.headers)
     let rest = path.clamped_view(start=13, end=path.length()).to_owned()
     let segs : Array[String] = rest
       .split("/")
@@ -783,16 +697,12 @@ async fn handle_control_plane(
       .filter(fn(s) { !s.is_empty() })
       .collect()
     if segs.is_empty() {
-      send_error(conn, @core.CercisError::not_found("missing app slug"))
-      return
+      raise @core.CercisError::not_found("missing app slug")
     }
     let slug = segs[0]
     let app = match state.store.get_app_by_slug(slug) {
       Some(a) => a
-      None => {
-        send_error(conn, @core.CercisError::not_found("app '\{slug}' not found"))
-        return
-      }
+      None => raise @core.CercisError::not_found("app '\{slug}' not found")
     }
     handle_app_subroute(state, user, app, segs, query, meth, conn)
     return
@@ -826,21 +736,18 @@ async fn handle_control_plane(
       } catch {
         _ =>
           send_html(
-            conn,
-            200,
-            "<!doctype html><html><body><h2>Cercis MoonBit Apps Control Plane</h2><p>API ready at <code>/api/v1/health</code>.</p></body></html>",
+            conn, 200, "<!doctype html><html><body><h2>Cercis MoonBit Apps Control Plane</h2><p>API ready at <code>/api/v1/health</code>.</p></body></html>",
           )
       }
     }
     None =>
       send_html(
-        conn,
-        200,
-        "<!doctype html><html><body><h2>Cercis MoonBit Apps Control Plane</h2><p>API ready at <code>/api/v1/health</code>.</p></body></html>",
+        conn, 200, "<!doctype html><html><body><h2>Cercis MoonBit Apps Control Plane</h2><p>API ready at <code>/api/v1/health</code>.</p></body></html>",
       )
   }
 }
 
+///|
 async fn handle_app_subroute(
   state : ServerState,
   user : @core.UserRecord,
@@ -851,25 +758,18 @@ async fn handle_app_subroute(
   conn : @http.ServerConnection,
 ) -> Unit {
   let n = segs.length()
-  // `/api/v1/apps/{slug}`
   if n == 1 {
     if meth == @http.Get {
       let revs = state.store.list_revisions(app.id)
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["app"] = serialize_app(state, app)
-      out["revisions"] = Json::array(revs.map(fn(r) { serialize_rev(state, r) }))
-      send_json(conn, 200, Json::object(out))
+      send_json(conn, 200, {
+        "ok": true,
+        "app": serialize_app(state, app),
+        "revisions": Json::array(revs.map(fn(r) { serialize_rev(state, r) })),
+      })
       return
     }
     if meth == @http.Patch {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let mode = match json_str(body, "auth_mode") {
         Some(s) => @core.AppAuthMode::from_str(s)
         None => app.auth_mode
@@ -882,34 +782,27 @@ async fn handle_app_subroute(
         None => app.auth_protect_api
       }
       state.store.update_app_settings(app.id, mode, signup, protect)
-      send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+      send_json(conn, 200, { "ok": true })
       return
     }
     if meth == @http.Delete {
       state.store.delete_app(app.id)
-      send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+      send_json(conn, 200, { "ok": true })
       return
     }
   }
 
-  // `/api/v1/apps/{slug}/revisions`
   if n == 2 && segs[1] == "revisions" {
     if meth == @http.Get {
       let revs = state.store.list_revisions(app.id)
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["revisions"] = Json::array(revs.map(fn(r) { serialize_rev(state, r) }))
-      send_json(conn, 200, Json::object(out))
+      send_json(conn, 200, {
+        "ok": true,
+        "revisions": Json::array(revs.map(fn(r) { serialize_rev(state, r) })),
+      })
       return
     }
     if meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let seq = state.store.next_revision_seq(app.id)
       let summary = json_str(body, "summary").unwrap_or("snapshot r\{seq}")
       let allow_destructive = json_bool(body, "allow_destructive").unwrap_or(
@@ -917,7 +810,6 @@ async fn handle_app_subroute(
       )
       let promote = json_bool(body, "promote").unwrap_or(false)
 
-      // 1. Store frontend files if provided (array of {path, content_b64} or index_html).
       let mut fe_sha : String? = None
       match body.get("frontend_files") {
         Some(Array(arr)) => {
@@ -934,56 +826,30 @@ async fn handle_app_subroute(
             }
           }
           if !files.is_empty() {
-            match state.blobs.put_frontend_files(files) {
-              Ok(d) => fe_sha = Some(d)
-              Err(e) => {
-                send_error(conn, e)
-                return
-              }
-            }
+            fe_sha = Some(state.blobs.put_frontend_files(files))
           }
         }
         _ =>
           match json_str(body, "index_html") {
             Some(html) =>
-              match
+              fe_sha = Some(
                 state.blobs.put_frontend_files([
                   ("index.html", @core.utf8_bytes(html)),
-                ]) {
-                Ok(d) => fe_sha = Some(d)
-                Err(e) => {
-                  send_error(conn, e)
-                  return
-                }
-              }
+                ]),
+              )
             None => ()
           }
       }
 
-      // 2. Store WASI `.wasm` artifact if provided.
       let mut wasm_sha : String? = None
       match json_str(body, "wasm_b64") {
         Some(b64) if !b64.is_empty() =>
-          match state.blobs.put_wasm(@lib.base64_decode(b64)) {
-            Ok(d) => wasm_sha = Some(d)
-            Err(e) => {
-              send_error(conn, e)
-              return
-            }
-          }
+          wasm_sha = Some(state.blobs.put_wasm(@lib.base64_decode(b64)))
         _ => ()
       }
 
-      // 3. CoW Fork SQLite prod DB -> preview DB and apply migrations!
       let preview_db = state.db_mgr.preview_db_path(app.slug, seq)
-      let clone_mode = match
-        state.db_mgr.fork_db_cow(app.prod_db_path, preview_db) {
-        Ok(m) => m
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let clone_mode = state.db_mgr.fork_db_cow(app.prod_db_path, preview_db)
       let migs : Array[(String, String)] = []
       match body.get("migrations") {
         Some(Array(arr)) =>
@@ -999,18 +865,12 @@ async fn handle_app_subroute(
           }
         _ => ()
       }
-      let (applied, skipped) = match
-        @storage.apply_sql_migrations(preview_db, migs, allow_destructive) {
-        Ok(pair) => pair
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let (applied, skipped) = @storage.apply_sql_migrations(
+        preview_db, migs, allow_destructive,
+      )
 
-      // Optional schedules sync
       match body.get("schedules") {
-        Some(Array(arr)) =>
+        Some(Array(arr)) if !arr.is_empty() =>
           state.store.update_app_schedules_json(
             app.id,
             Json::array(arr).stringify(),
@@ -1019,25 +879,18 @@ async fn handle_app_subroute(
       }
 
       let exp_ms : Int64? = Some(@core.now_ms() + 72L * 3600L * 1000L)
-      let rev = match
-        state.store.insert_revision(
-          app.id,
-          app.slug,
-          seq,
-          summary,
-          fe_sha,
-          wasm_sha,
-          preview_db,
-          clone_mode,
-          exp_ms,
-          user.id,
-        ) {
-        Ok(r) => r
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let rev = state.store.insert_revision(
+        app.id,
+        app.slug,
+        seq,
+        summary,
+        fe_sha,
+        wasm_sha,
+        preview_db,
+        clone_mode,
+        exp_ms,
+        user.id,
+      )
 
       if promote {
         let _ = state.db_mgr.create_snapshot(app.slug, "pre_promote_r\{seq}")
@@ -1049,53 +902,42 @@ async fn handle_app_subroute(
         state.store.set_active_revision(app.id, seq)
       }
 
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["promoted"] = Json::boolean(promote)
-      out["active_url"] = Json::string(state.format_url(Some(app.slug)))
-      out["migrations_applied"] = Json::array(
-        applied.map(fn(s) { Json::string(s) }),
-      )
-      out["migrations_skipped"] = Json::array(
-        skipped.map(fn(s) { Json::string(s) }),
-      )
-      out["revision"] = serialize_rev(state, rev)
-      send_json(conn, 201, Json::object(out))
+      send_json(conn, 201, {
+        "ok": true,
+        "promoted": promote,
+        "active_url": state.format_url(Some(app.slug)),
+        "migrations_applied": Json::array(
+          applied.map(fn(s) { Json::string(s) }),
+        ),
+        "migrations_skipped": Json::array(
+          skipped.map(fn(s) { Json::string(s) }),
+        ),
+        "revision": serialize_rev(state, rev),
+      })
       return
     }
   }
 
-  // `/api/v1/apps/{slug}/promote`
   if n == 2 && segs[1] == "promote" && meth == @http.Post {
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let seq = json_int(body, "revision_seq").unwrap_or(0)
     match state.store.get_revision(app.id, seq) {
-      None => {
-        send_error(conn, @core.CercisError::not_found("revision r\{seq} not found"))
-        return
-      }
+      None => raise @core.CercisError::not_found("revision r\{seq} not found")
       Some(_) => ()
     }
     let _ = state.db_mgr.create_snapshot(app.slug, "pre_promote_r\{seq}")
     state.store.set_active_revision(app.id, seq)
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["active_revision_seq"] = Json::number(seq.to_double())
-    out["active_url"] = Json::string(state.format_url(Some(app.slug)))
-    send_json(conn, 200, Json::object(out))
+    send_json(conn, 200, {
+      "ok": true,
+      "active_revision_seq": seq,
+      "active_url": state.format_url(Some(app.slug)),
+    })
     return
   }
 
-  // `/api/v1/apps/{slug}/rollback`
   if n == 2 && segs[1] == "rollback" && meth == @http.Post {
     let revs = state.store.list_revisions(app.id)
-    let mut prev_seq : Int? = None
+    let mut prev_seq : Int32? = None
     for r in revs {
       if r.status == "archived" {
         prev_seq = Some(r.seq)
@@ -1105,30 +947,19 @@ async fn handle_app_subroute(
     match prev_seq {
       Some(seq) => {
         state.store.set_active_revision(app.id, seq)
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["active_revision_seq"] = Json::number(seq.to_double())
-        send_json(conn, 200, Json::object(out))
+        send_json(conn, 200, { "ok": true, "active_revision_seq": seq })
       }
       None =>
-        send_error(
-          conn,
-          @core.CercisError::bad_request("no archived revision to roll back to"),
+        raise @core.CercisError::bad_request(
+          "no archived revision to roll back to",
         )
     }
     return
   }
 
-  // `/api/v1/apps/{slug}/revisions/{seq}/verify` or `/pin` or `DELETE`
   if n >= 3 && segs[1] == "revisions" {
     if segs[2] == "prune" && meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let keep = json_int(body, "keep").unwrap_or(3)
       let revs = state.store.list_revisions(app.id)
       let mut kept = 0
@@ -1141,79 +972,54 @@ async fn handle_app_subroute(
           kept = kept + 1
           continue
         }
-        try {
-          @fs.remove(r.db_path, allow_missing=true)
-        } catch {
-          _ => ()
-        }
+        @fs.remove(r.db_path, allow_missing=true)
         state.store.delete_revision(app.id, r.seq)
         pruned = pruned + 1
       }
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["pruned_count"] = Json::number(pruned.to_double())
-      send_json(conn, 200, Json::object(out))
+      send_json(conn, 200, { "ok": true, "pruned_count": pruned })
       return
     }
     let seq = parse_int_or_zero(segs[2])
     if n == 3 && meth == @http.Delete {
       match state.store.get_revision(app.id, seq) {
         Some(r) if r.status != "active" => {
-          try {
-            @fs.remove(r.db_path, allow_missing=true)
-          } catch {
-            _ => ()
-          }
+          @fs.remove(r.db_path, allow_missing=true)
           state.store.delete_revision(app.id, seq)
-          send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+          send_json(conn, 200, { "ok": true })
         }
         _ =>
-          send_error(
-            conn,
-            @core.CercisError::bad_request("cannot delete active or missing revision"),
+          raise @core.CercisError::bad_request(
+            "cannot delete active or missing revision",
           )
       }
       return
     }
     if n == 4 && segs[3] == "verify" && meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let sum = json_str(body, "summary").unwrap_or("verified")
       state.store.mark_revision_verified(app.id, seq, sum)
-      send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+      send_json(conn, 200, { "ok": true })
       return
     }
     if n == 4 && segs[3] == "pin" && meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let pinned = json_bool(body, "pinned").unwrap_or(true)
       state.store.pin_revision(app.id, seq, pinned)
-      send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+      send_json(conn, 200, { "ok": true })
       return
     }
   }
 
-  // `/api/v1/apps/{slug}/logs` & `/errors`
   if n == 2 && segs[1] == "logs" && meth == @http.Get {
     let logs = state.store.list_runtime_logs(
       app.slug,
       query_param(query, "request_id"),
       30,
     )
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["logs"] = Json::array(logs.map(fn(l) { l.to_json_value() }))
-    send_json(conn, 200, Json::object(out))
+    send_json(conn, 200, {
+      "ok": true,
+      "logs": Json::array(logs.map(fn(l) { l.to_json_value() })),
+    })
     return
   }
   if n == 2 && segs[1] == "errors" && meth == @http.Get {
@@ -1222,14 +1028,13 @@ async fn handle_app_subroute(
       query_param(query, "request_id"),
       30,
     )
-    let out : Map[String, Json] = Map([])
-    out["ok"] = Json::boolean(true)
-    out["errors"] = Json::array(errs.map(fn(e) { e.to_json_value() }))
-    send_json(conn, 200, Json::object(out))
+    send_json(conn, 200, {
+      "ok": true,
+      "errors": Json::array(errs.map(fn(e) { e.to_json_value() })),
+    })
     return
   }
 
-  // `/api/v1/apps/{slug}/db/{tables,query,snapshots,restore}`
   if n == 3 && segs[1] == "db" {
     let target_db = match query_param(query, "revision") {
       Some(rs) => {
@@ -1242,195 +1047,171 @@ async fn handle_app_subroute(
       None => app.prod_db_path
     }
     if segs[2] == "tables" && meth == @http.Get {
-      match @storage.list_app_tables(target_db) {
-        Ok(tbls) => {
-          let arr = tbls.map(fn(pair) {
-            let (tn, cnt) = pair
-            let tm : Map[String, Json] = Map([])
-            tm["name"] = Json::string(tn)
-            tm["rows"] = Json::number(cnt.to_double())
-            Json::object(tm)
-          })
-          let out : Map[String, Json] = Map([])
-          out["ok"] = Json::boolean(true)
-          out["db_path"] = Json::string(target_db)
-          out["tables"] = Json::array(arr)
-          send_json(conn, 200, Json::object(out))
-        }
-        Err(e) => send_error(conn, e)
-      }
+      let tbls = @storage.list_app_tables(target_db)
+      let arr : Array[Json] = tbls.map(fn(pair) {
+        let (tn, cnt) = pair
+        ({ "name": tn, "rows": cnt } : Json)
+      })
+      send_json(conn, 200, {
+        "ok": true,
+        "db_path": target_db,
+        "tables": Json::array(arr),
+      })
       return
     }
     if segs[2] == "query" && meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let sql = json_str(body, "query").unwrap_or("")
       let allow_write = json_bool(body, "allow_write").unwrap_or(false)
-      match @storage.query_app_sql(target_db, sql, allow_write) {
-        Ok(rows) => {
-          let out : Map[String, Json] = Map([])
-          out["ok"] = Json::boolean(true)
-          out["read_only"] = Json::boolean(!allow_write)
-          out["rows"] = Json::array(rows)
-          send_json(conn, 200, Json::object(out))
-        }
-        Err(e) => send_error(conn, e)
-      }
+      let rows = @storage.query_app_sql(target_db, sql, allow_write)
+      send_json(conn, 200, {
+        "ok": true,
+        "read_only": !allow_write,
+        "rows": Json::array(rows),
+      })
       return
     }
     if segs[2] == "snapshots" {
       if meth == @http.Get {
         let snaps = state.db_mgr.list_snapshots(app.slug)
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["snapshots"] = Json::array(snaps)
-        send_json(conn, 200, Json::object(out))
+        send_json(conn, 200, { "ok": true, "snapshots": Json::array(snaps) })
         return
       }
       if meth == @http.Post {
-        let body = match read_json_body(conn) {
-          Ok(b) => b
-          Err(e) => {
-            send_error(conn, e)
-            return
-          }
-        }
+        let body = read_json_body(conn)
         let label = json_str(body, "label").unwrap_or("manual")
-        match state.db_mgr.create_snapshot(app.slug, label) {
-          Ok((snap_name, mode)) => {
-            let out : Map[String, Json] = Map([])
-            out["ok"] = Json::boolean(true)
-            out["snapshot_name"] = Json::string(snap_name)
-            out["clone_mode"] = Json::string(mode)
-            send_json(conn, 201, Json::object(out))
-          }
-          Err(e) => send_error(conn, e)
-        }
+        let (snap_name, mode) = state.db_mgr.create_snapshot(app.slug, label)
+        send_json(conn, 201, {
+          "ok": true,
+          "snapshot_name": snap_name,
+          "clone_mode": mode,
+        })
         return
       }
     }
     if segs[2] == "restore" && meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let snap = json_str(body, "snapshot_name").unwrap_or("")
-      match state.db_mgr.restore_snapshot(app.slug, snap) {
-        Ok(safety) => {
-          let out : Map[String, Json] = Map([])
-          out["ok"] = Json::boolean(true)
-          out["restored_from"] = Json::string(snap)
-          out["safety_backup_snapshot"] = Json::string(safety)
-          send_json(conn, 200, Json::object(out))
-        }
-        Err(e) => send_error(conn, e)
-      }
+      let safety = state.db_mgr.restore_snapshot(app.slug, snap)
+      send_json(conn, 200, {
+        "ok": true,
+        "restored_from": snap,
+        "safety_backup_snapshot": safety,
+      })
       return
     }
   }
 
-  // `/api/v1/apps/{slug}/auth-users`
   if n == 2 && segs[1] == "auth-users" {
     if meth == @http.Get {
       let users = @storage.app_auth_list_users(app.prod_db_path)
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["users"] = Json::array(users.map(fn(u) { u.to_json_value() }))
-      send_json(conn, 200, Json::object(out))
+      send_json(conn, 200, {
+        "ok": true,
+        "users": Json::array(users.map(fn(u) { u.to_json_value() })),
+      })
       return
     }
     if meth == @http.Post {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       let uname = json_str(body, "username").unwrap_or("")
       let email = json_str(body, "email").unwrap_or("")
       let pw = json_str(body, "password").unwrap_or("")
       let role = json_str(body, "role").unwrap_or("member")
-      let ph = match @core.hash_password(pw) {
-        Ok(h) => h
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
-      match
-        @storage.app_auth_create_user(app.prod_db_path, uname, email, ph, role) {
-        Ok(eu) => {
-          let out : Map[String, Json] = Map([])
-          out["ok"] = Json::boolean(true)
-          out["user"] = eu.to_json_value()
-          send_json(conn, 201, Json::object(out))
-        }
-        Err(e) => send_error(conn, e)
-      }
+      let ph = @core.hash_password(pw)
+      let eu = @storage.app_auth_create_user(
+        app.prod_db_path,
+        uname,
+        email,
+        ph,
+        role,
+      )
+      send_json(conn, 201, { "ok": true, "user": eu.to_json_value() })
       return
     }
   }
 
-  // `/api/v1/apps/{slug}/schedules`
   if n == 2 && segs[1] == "schedules" {
     if meth == @http.Get {
-      let out : Map[String, Json] = Map([])
-      out["ok"] = Json::boolean(true)
-      out["slug"] = Json::string(app.slug)
-      out["schedules"] = @json.parse(app.schedules_json) catch {
+      let scheds : Json = @json.parse(app.schedules_json) catch {
         _ => Json::array([])
       }
-      send_json(conn, 200, Json::object(out))
+      send_json(conn, 200, { "ok": true, "slug": app.slug, "schedules": scheds })
       return
     }
     if meth == @http.Put {
-      let body = match read_json_body(conn) {
-        Ok(b) => b
-        Err(e) => {
-          send_error(conn, e)
-          return
-        }
-      }
+      let body = read_json_body(conn)
       match body.get("schedules") {
         Some(Array(arr)) => {
           state.store.update_app_schedules_json(
             app.id,
             Json::array(arr).stringify(),
           )
-          let out : Map[String, Json] = Map([])
-          out["ok"] = Json::boolean(true)
-          out["schedules"] = Json::array(arr)
-          send_json(conn, 200, Json::object(out))
+          send_json(conn, 200, { "ok": true, "schedules": Json::array(arr) })
         }
-        _ =>
-          send_error(
-            conn,
-            @core.CercisError::bad_request("missing 'schedules' array"),
-          )
+        _ => raise @core.CercisError::bad_request("missing 'schedules' array")
       }
       return
     }
   }
 
-  send_error(
-    conn,
-    @core.CercisError::not_found("unknown control-plane endpoint"),
-  )
+  if n == 4 && segs[1] == "schedules" && segs[3] == "run" && meth == @http.Post {
+    let sched_name = segs[2]
+    let target_seq = match query_param(query, "revision") {
+      Some(rs) => parse_int_or_zero(rs)
+      None => app.active_revision_seq.unwrap_or(0)
+    }
+    let rev = match state.store.get_revision(app.id, target_seq) {
+      Some(r) => r
+      None =>
+        raise @core.CercisError::not_found(
+          "no active or preview revision found to run schedule '\{sched_name}'",
+        )
+    }
+    let wsha = match rev.wasm_sha256 {
+      Some(w) => w
+      None =>
+        raise @core.CercisError::bad_request(
+          "revision r\{rev.seq} has no WASI backend",
+        )
+    }
+    let rid = @core.generate_request_id(prefix="cron")
+    let is_prod = query_param(query, "revision") is None
+    let db_path = if is_prod { app.prod_db_path } else { rev.db_path }
+    let out = @runtime.invoke_wasi({
+      app_slug: app.slug,
+      revision_seq: rev.seq,
+      is_production: is_prod,
+      wasm_path: state.blobs.wasm_path(wsha),
+      db_path,
+      http_method: "POST",
+      path: "/_cercis/cron/\{sched_name}",
+      request_id: rid,
+      user_id: Some("system"),
+      user_name: Some("cercis-cron"),
+      user_role: Some("system"),
+      cron_name: Some(sched_name),
+      body: "",
+      extra_env: Map([]),
+    })
+    send_json(conn, 200, {
+      "ok": out.status < 400,
+      "schedule": sched_name,
+      "revision_seq": rev.seq,
+      "request_id": rid,
+      "status": out.status,
+      "duration_ms": out.duration_ms,
+    })
+    return
+  }
+
+  raise @core.CercisError::not_found("unknown control-plane endpoint")
 }
 
+///|
 async fn handle_tenant(
   state : ServerState,
   slug : String,
-  preview_seq : Int?,
+  preview_seq : Int32?,
   req : @http.RequestHeader,
   conn : @http.ServerConnection,
 ) -> Unit {
@@ -1460,10 +1241,9 @@ async fn handle_tenant(
             state.format_url(None),
           ),
         )
-      } else {
-        send_error(conn, @core.CercisError::not_found("app '\{slug}' not found"))
+        return
       }
-      return
+      raise @core.CercisError::not_found("app '\{slug}' not found")
     }
   }
 
@@ -1486,75 +1266,53 @@ async fn handle_tenant(
                 state.format_url(None),
               ),
             )
-          } else {
-            send_error(
-              conn,
-              @core.CercisError::not_found("no active revision for '\{slug}'"),
-            )
+            return
           }
-          return
+          raise @core.CercisError::not_found("no active revision for '\{slug}'")
         }
       }
   }
 
   let rev = match state.store.get_revision(app.id, target_seq) {
     Some(r) => r
-    None => {
-      send_error(
-        conn,
-        @core.CercisError::not_found("revision r\{target_seq} not found"),
-      )
-      return
-    }
+    None =>
+      raise @core.CercisError::not_found("revision r\{target_seq} not found")
   }
 
   let db_path = if is_prod { app.prod_db_path } else { rev.db_path }
 
-  // Block external access to `/_cercis/cron/*`
   if path.has_prefix("/_cercis/cron/") {
-    send_error(
-      conn,
-      @core.CercisError::forbidden(
-        "/_cercis/cron/* is reserved for internal Cercis scheduled triggers",
-      ),
+    raise @core.CercisError::forbidden(
+      "/_cercis/cron/* is reserved for internal Cercis scheduled triggers",
     )
-    return
   }
 
-  // Built-in frontend error telemetry (`POST /_cercis/telemetry/error`)
   if meth == @http.Post && path == "/_cercis/telemetry/error" {
-    match read_json_body(conn) {
-      Ok(b) =>
-        state.store.push_error_log({
-          timestamp_ms: @core.now_ms(),
-          request_id: req_id,
-          app_slug: app.slug,
-          revision_seq: rev.seq,
-          source: "client_js",
-          http_method: "CLIENT",
-          path: json_str(b, "path").unwrap_or("/"),
-          status: 0,
-          message: json_str(b, "message").unwrap_or("client error"),
-        })
-      Err(_) => ()
+    try {
+      let b = read_json_body(conn)
+      state.store.push_error_log({
+        timestamp_ms: @core.now_ms(),
+        request_id: req_id,
+        app_slug: app.slug,
+        revision_seq: rev.seq,
+        source: "client_js",
+        http_method: "CLIENT",
+        path: json_str(b, "path").unwrap_or("/"),
+        status: 0,
+        message: json_str(b, "message").unwrap_or("client error"),
+      })
+    } catch {
+      _ => ()
     }
-    send_json(
-      conn,
-      200,
-      Json::object(
-        Map([("ok", Json::boolean(true)), ("request_id", Json::string(req_id))]),
-      ),
-    )
+    send_json(conn, 200, { "ok": true, "request_id": req_id })
     return
   }
 
-  // Built-in per-app end-user auth (`/_cercis/auth/*`)
   if path.has_prefix("/_cercis/auth/") {
     handle_app_auth(state, app, db_path, meth, path, req.headers, conn)
     return
   }
 
-  // Route `/api/*` to WASI backend!
   if path.has_prefix(app.api_prefix) {
     let mut authed_user : @core.AppEndUser? = None
     match extract_bearer(req.headers) {
@@ -1568,20 +1326,14 @@ async fn handle_tenant(
       app.auth_protect_api == @core.Required &&
       path != "/api/health" &&
       authed_user is None {
-      send_error(
-        conn,
-        @core.CercisError::unauthorized("missing or invalid app bearer token"),
+      raise @core.CercisError::unauthorized(
+        "missing or invalid app bearer token",
       )
-      return
     }
     match rev.wasm_sha256 {
       Some(wsha) => {
-        let raw_body = try {
-          @utf8.decode_lossy(conn.read_all())
-        } catch {
-          _ => ""
-        }
-        let res = @runtime.invoke_wasi({
+        let raw_body = @utf8.decode_lossy(conn.read_all()) catch { _ => "" }
+        let out = @runtime.invoke_wasi({
           app_slug: app.slug,
           revision_seq: rev.seq,
           is_production: is_prod,
@@ -1596,33 +1348,8 @@ async fn handle_tenant(
           cron_name: None,
           body: raw_body,
           extra_env: Map([]),
-        })
-        match res {
-          Ok(out) => {
-            state.store.push_runtime_log({
-              timestamp_ms: @core.now_ms(),
-              request_id: req_id,
-              app_slug: app.slug,
-              revision_seq: rev.seq,
-              http_method: meth.to_string(),
-              path,
-              status: out.status,
-              duration_ms: out.duration_ms,
-              stderr: out.stderr,
-            })
-            let hdrs : Map[@http.CaseInsensitiveString, String] = Map([])
-            hdrs[ci("content-type")] = out.content_type
-            hdrs[ci("x-cercis-request-id")] = req_id
-            hdrs[ci("x-cercis-revision")] = "r\{rev.seq}"
-            conn.send_response(
-              out.status,
-              reason_phrase(out.status),
-              extra_headers=hdrs,
-            )
-            conn.write(out.body)
-            conn.end_response()
-          }
-          Err(e) => {
+        }) catch {
+          e => {
             state.store.push_error_log({
               timestamp_ms: @core.now_ms(),
               request_id: req_id,
@@ -1631,23 +1358,44 @@ async fn handle_tenant(
               source: "wasi_trap",
               http_method: meth.to_string(),
               path,
-              status: 502,
-              message: e.message,
+              status: e.http_status(),
+              message: e.message(),
             })
             send_error(conn, e)
+            return
           }
         }
+        state.store.push_runtime_log({
+          timestamp_ms: @core.now_ms(),
+          request_id: req_id,
+          app_slug: app.slug,
+          revision_seq: rev.seq,
+          http_method: meth.to_string(),
+          path,
+          status: out.status,
+          duration_ms: out.duration_ms,
+          stderr: out.stderr,
+        })
+        let hdrs : Map[@http.CaseInsensitiveString, String] = Map([])
+        hdrs[ci("content-type")] = out.content_type
+        hdrs[ci("x-cercis-request-id")] = req_id
+        hdrs[ci("x-cercis-revision")] = "r\{rev.seq}"
+        conn.send_response(
+          out.status,
+          reason_phrase(out.status),
+          extra_headers=hdrs,
+        )
+        conn.write(out.body)
+        conn.end_response()
       }
       None =>
-        send_error(
-          conn,
-          @core.CercisError::not_found("no WASI backend deployed on r\{rev.seq}"),
+        raise @core.CercisError::not_found(
+          "no WASI backend deployed on r\{rev.seq}",
         )
     }
     return
   }
 
-  // Static frontend serving
   match rev.frontend_sha256 {
     Some(fsha) =>
       match state.blobs.read_frontend_file(fsha, path) {
@@ -1660,13 +1408,13 @@ async fn handle_tenant(
           conn.write(data)
           conn.end_response()
         }
-        None => send_error(conn, @core.CercisError::not_found("asset not found"))
+        None => raise @core.CercisError::not_found("asset not found")
       }
-    None =>
-      send_error(conn, @core.CercisError::not_found("no frontend deployed"))
+    None => raise @core.CercisError::not_found("no frontend deployed")
   }
 }
 
+///|
 async fn handle_app_auth(
   state : ServerState,
   app : @core.AppRecord,
@@ -1686,90 +1434,48 @@ async fn handle_app_auth(
   }
   if meth == @http.Post && path == "/_cercis/auth/register" {
     if !app.auth_allow_signup {
-      send_error(conn, @core.CercisError::forbidden("signup is disabled"))
-      return
+      raise @core.CercisError::forbidden("signup is disabled")
     }
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let uname = json_str(body, "username").unwrap_or("")
     let email = json_str(body, "email").unwrap_or("")
     let pw = json_str(body, "password").unwrap_or("")
-    let ph = match @core.hash_password(pw) {
-      Ok(h) => h
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
-    match @storage.app_auth_create_user(db_path, uname, email, ph, "member") {
-      Ok(u) => {
-        let tok = @core.generate_app_user_token()
-        @storage.app_auth_create_session(
-          db_path,
-          state.sealer.hash_app_user_token(app.id, tok),
-          u.id,
-          30L * 86400L * 1000L,
-        )
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["token"] = Json::string(tok)
-        out["user"] = u.to_json_value()
-        send_json(conn, 201, Json::object(out))
-      }
-      Err(e) => send_error(conn, e)
-    }
+    let ph = @core.hash_password(pw)
+    let u = @storage.app_auth_create_user(db_path, uname, email, ph, "member")
+    let tok = @core.generate_app_user_token()
+    @storage.app_auth_create_session(
+      db_path,
+      state.sealer.hash_app_user_token(app.id, tok),
+      u.id,
+      30L * 86400L * 1000L,
+    )
+    send_json(conn, 201, { "ok": true, "token": tok, "user": u.to_json_value() })
     return
   }
   if meth == @http.Post && path == "/_cercis/auth/login" {
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let uname = json_str(body, "username").unwrap_or("")
     let pw = json_str(body, "password").unwrap_or("")
-    match @storage.app_auth_authenticate(db_path, uname, pw) {
-      Ok(u) => {
-        let tok = @core.generate_app_user_token()
-        @storage.app_auth_create_session(
-          db_path,
-          state.sealer.hash_app_user_token(app.id, tok),
-          u.id,
-          30L * 86400L * 1000L,
-        )
-        let out : Map[String, Json] = Map([])
-        out["ok"] = Json::boolean(true)
-        out["token"] = Json::string(tok)
-        out["user"] = u.to_json_value()
-        send_json(conn, 200, Json::object(out))
-      }
-      Err(e) => send_error(conn, e)
-    }
+    let u = @storage.app_auth_authenticate(db_path, uname, pw)
+    let tok = @core.generate_app_user_token()
+    @storage.app_auth_create_session(
+      db_path,
+      state.sealer.hash_app_user_token(app.id, tok),
+      u.id,
+      30L * 86400L * 1000L,
+    )
+    send_json(conn, 200, { "ok": true, "token": tok, "user": u.to_json_value() })
     return
   }
   if meth == @http.Get && path == "/_cercis/auth/me" {
-    match extract_bearer(headers) {
-      Some(tok) => {
-        let hmac = state.sealer.hash_app_user_token(app.id, tok)
-        match @storage.app_auth_verify_session(db_path, hmac) {
-          Some(u) => {
-            let out : Map[String, Json] = Map([])
-            out["ok"] = Json::boolean(true)
-            out["user"] = u.to_json_value()
-            send_json(conn, 200, Json::object(out))
-          }
-          None =>
-            send_error(conn, @core.CercisError::unauthorized("invalid session"))
-        }
-      }
-      None => send_error(conn, @core.CercisError::unauthorized("missing token"))
+    let tok = match extract_bearer(headers) {
+      Some(t) => t
+      None => raise @core.CercisError::unauthorized("missing token")
+    }
+    let hmac = state.sealer.hash_app_user_token(app.id, tok)
+    match @storage.app_auth_verify_session(db_path, hmac) {
+      Some(u) => send_json(conn, 200, { "ok": true, "user": u.to_json_value() })
+      None => raise @core.CercisError::unauthorized("invalid session")
     }
     return
   }
@@ -1782,16 +1488,13 @@ async fn handle_app_auth(
         )
       None => ()
     }
-    send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
+    send_json(conn, 200, { "ok": true })
     return
   }
   if meth == @http.Post && path == "/_cercis/auth/change-password" {
     let tok = match extract_bearer(headers) {
       Some(t) => t
-      None => {
-        send_error(conn, @core.CercisError::unauthorized("missing token"))
-        return
-      }
+      None => raise @core.CercisError::unauthorized("missing token")
     }
     let u = match
       @storage.app_auth_verify_session(
@@ -1799,39 +1502,21 @@ async fn handle_app_auth(
         state.sealer.hash_app_user_token(app.id, tok),
       ) {
       Some(u) => u
-      None => {
-        send_error(conn, @core.CercisError::unauthorized("invalid session"))
-        return
-      }
+      None => raise @core.CercisError::unauthorized("invalid session")
     }
-    let body = match read_json_body(conn) {
-      Ok(b) => b
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-    }
+    let body = read_json_body(conn)
     let cur_pw = json_str(body, "current_password").unwrap_or("")
     let new_pw = json_str(body, "new_password").unwrap_or("")
-    match @storage.app_auth_authenticate(db_path, u.username, cur_pw) {
-      Err(e) => {
-        send_error(conn, e)
-        return
-      }
-      Ok(_) => ()
-    }
-    match @core.hash_password(new_pw) {
-      Ok(h) => {
-        @storage.app_auth_update_password(db_path, u.id, h)
-        send_json(conn, 200, Json::object(Map([("ok", Json::boolean(true))])))
-      }
-      Err(e) => send_error(conn, e)
-    }
+    let _ = @storage.app_auth_authenticate(db_path, u.username, cur_pw)
+    let h = @core.hash_password(new_pw)
+    @storage.app_auth_update_password(db_path, u.id, h)
+    send_json(conn, 200, { "ok": true })
     return
   }
-  send_error(conn, @core.CercisError::not_found("unknown app auth endpoint"))
+  raise @core.CercisError::not_found("unknown app auth endpoint")
 }
 
+///|
 async fn run_due_schedules(state : ServerState) -> Unit {
   let apps = state.store.list_apps()
   for app in apps {
@@ -1858,25 +1543,31 @@ async fn run_due_schedules(state : ServerState) -> Unit {
                 continue
               }
               let name = json_str(sm, "name").unwrap_or("job")
-              let spath = json_str(sm, "path").unwrap_or("/_cercis/cron/\{name}")
+              let spath = json_str(sm, "path").unwrap_or(
+                "/_cercis/cron/\{name}",
+              )
               let smeth = json_str(sm, "method").unwrap_or("POST")
               let rid = @core.generate_request_id(prefix="cron")
-              let _ = @runtime.invoke_wasi({
-                app_slug: app.slug,
-                revision_seq: rev.seq,
-                is_production: true,
-                wasm_path: state.blobs.wasm_path(wsha),
-                db_path: app.prod_db_path,
-                http_method: smeth,
-                path: spath,
-                request_id: rid,
-                user_id: Some("system"),
-                user_name: Some("cercis-cron"),
-                user_role: Some("system"),
-                cron_name: Some(name),
-                body: "",
-                extra_env: Map([]),
-              })
+              try {
+                let _ = @runtime.invoke_wasi({
+                  app_slug: app.slug,
+                  revision_seq: rev.seq,
+                  is_production: true,
+                  wasm_path: state.blobs.wasm_path(wsha),
+                  db_path: app.prod_db_path,
+                  http_method: smeth,
+                  path: spath,
+                  request_id: rid,
+                  user_id: Some("system"),
+                  user_name: Some("cercis-cron"),
+                  user_role: Some("system"),
+                  cron_name: Some(name),
+                  body: "",
+                  extra_env: Map([]),
+                })
+              } catch {
+                _ => ()
+              }
             }
             _ => ()
           }

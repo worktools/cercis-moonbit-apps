@@ -1,6 +1,7 @@
 ///|
 /// `cercis-server` — Single-node MoonBit native control plane + wildcard app gateway.
 
+///|
 fn opt_str(m : @argparse.Matches, name : String, fallback : String) -> String {
   match m.values.get(name) {
     Some(arr) if !arr.is_empty() => arr[0]
@@ -8,6 +9,7 @@ fn opt_str(m : @argparse.Matches, name : String, fallback : String) -> String {
   }
 }
 
+///|
 async fn main {
   let cmd = @argparse.Command::Command(
     "cercis-server",
@@ -90,10 +92,10 @@ async fn main {
     [base_domain]
   } else {
     ch_raw
-      .split(",")
-      .map(fn(v) { v.trim().to_owned() })
-      .filter(fn(s) { !s.is_empty() })
-      .collect()
+    .split(",")
+    .map(fn(v) { v.trim().to_owned() })
+    .filter(fn(s) { !s.is_empty() })
+    .collect()
   }
   let web_dist_raw = opt_str(matches, "web-dist", "")
   let web_dist_dir : String? = if web_dist_raw.trim().is_empty() {
@@ -103,24 +105,20 @@ async fn main {
   }
   let allow_open = matches.flags.get("allow-open-registration").unwrap_or(false)
 
-  let state = match
-    @server.ServerState::init({
-      listen: opt_str(matches, "listen", "0.0.0.0:7900"),
-      base_domain,
-      console_hosts,
-      public_scheme: opt_str(matches, "public-scheme", "http"),
-      data_dir: opt_str(matches, "data-dir", "./.cercis-data"),
-      web_dist_dir,
-      master_secret: opt_str(
-        matches,
-        "master-key",
-        "cercis-moonbit-dev-master-key-change-me",
-      ),
-      allow_open_registration: allow_open,
-    }) {
-    Ok(s) => s
-    Err(e) => {
-      println("fatal: \{e.code}: \{e.message}")
+  let state = @server.ServerState::init({
+    listen: opt_str(matches, "listen", "0.0.0.0:7900"),
+    base_domain,
+    console_hosts,
+    public_scheme: opt_str(matches, "public-scheme", "http"),
+    data_dir: opt_str(matches, "data-dir", "./.cercis-data"),
+    web_dist_dir,
+    master_secret: opt_str(
+      matches, "master-key", "cercis-moonbit-dev-master-key-change-me",
+    ),
+    allow_open_registration: allow_open,
+  }) catch {
+    e => {
+      println("fatal: \{e}")
       @env.exit(1)
     }
   }

@@ -2,49 +2,40 @@
 /// Subdomain slug validation, wildcard host routing (`rev<seq>--<slug>.<base_domain>`),
 /// schedule interval parsing, and SQL safety guards.
 
+///|
 let reserved_slugs : Array[String] = [
-  "admin", "api", "app", "apps", "auth", "cercis", "console", "dashboard",
-  "docs", "health", "internal", "login", "mail", "metrics", "static", "status",
-  "system", "www",
+  "admin", "api", "app", "apps", "auth", "cercis", "console", "dashboard", "docs",
+  "health", "internal", "login", "mail", "metrics", "static", "status", "system",
+  "www",
 ]
 
 ///|
 /// Validate an application slug (`^[a-z0-9]+(-[a-z0-9]+)*$`, 2..=48 chars, no `--`).
-pub fn validate_app_slug(slug : String) -> Result[Unit, CercisError] {
+pub fn validate_app_slug(slug : String) -> Unit raise CercisError {
   let len = slug.length()
   if len < 2 || len > 48 {
-    return Err(
-      CercisError::bad_request("app slug must be between 2 and 48 characters"),
-    )
+    raise BadRequest("app slug must be between 2 and 48 characters")
   }
   if slug.contains("--") {
-    return Err(
-      CercisError::bad_request(
-        "app slug must not contain '--' (reserved for rev<seq>--<slug> preview routing)",
-      ),
+    raise BadRequest(
+      "app slug must not contain '--' (reserved for rev<seq>--<slug> preview routing)",
     )
   }
   if slug.has_prefix("-") || slug.has_suffix("-") {
-    return Err(
-      CercisError::bad_request("app slug must not start or end with '-'"),
-    )
+    raise BadRequest("app slug must not start or end with '-'")
   }
   for c in slug {
     let ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'
     if !ok {
-      return Err(
-        CercisError::bad_request("app slug must match ^[a-z0-9]+(-[a-z0-9]+)*$"),
-      )
+      raise BadRequest("app slug must match ^[a-z0-9]+(-[a-z0-9]+)*$")
     }
   }
   if reserved_slugs.contains(slug) {
-    return Err(
-      CercisError::bad_request("app slug '\{slug}' is reserved by the platform"),
-    )
+    raise BadRequest("app slug '\{slug}' is reserved by the platform")
   }
-  Ok(())
 }
 
+///|
 fn strip_port(raw : String) -> String {
   match raw.find(":") {
     Some(idx) => raw.clamped_view(start=0, end=idx).to_owned()
@@ -52,6 +43,7 @@ fn strip_port(raw : String) -> String {
   }
 }
 
+///|
 fn trim_trailing_dot(s : String) -> String {
   if s.has_suffix(".") && s.length() > 0 {
     s.clamped_view(start=0, end=s.length() - 1).to_owned()
@@ -60,7 +52,8 @@ fn trim_trailing_dot(s : String) -> String {
   }
 }
 
-fn parse_positive_int(s : String) -> Int? {
+///|
+fn parse_positive_int(s : String) -> Int32? {
   if s.is_empty() {
     return None
   }
@@ -84,7 +77,7 @@ pub fn classify_host(
   raw_host : String,
   base_domain : String,
   console_hosts : Array[String],
-) -> Result[HostRoute, CercisError] {
+) -> HostRoute raise CercisError {
   let host = trim_trailing_dot(strip_port(raw_host)).to_lower()
   let base = trim_trailing_dot(strip_port(base_domain)).to_lower()
 
@@ -101,67 +94,59 @@ pub fn classify_host(
     }
   }
   if is_console {
-    return Ok(ControlPlane)
+    return ControlPlane
   }
 
   let suffix = ".\{base}"
   if !host.has_suffix(suffix) {
-    return Err(
-      CercisError::not_found(
-        "unrecognized host '\{host}' (expected '\{base}' or '*. \{base}')",
-      ),
+    raise NotFound(
+      "unrecognized host '\{host}' (expected '\{base}' or '*.\{base}')",
     )
   }
-  let label = host.clamped_view(start=0, end=host.length() - suffix.length()).to_owned()
+  let label = host
+    .clamped_view(start=0, end=host.length() - suffix.length())
+    .to_owned()
   if label.is_empty() || label.contains(".") {
-    return Err(
-      CercisError::bad_request(
-        "multi-level subdomain '\{host}' is not covered by '*. \{base}'",
-      ),
+    raise BadRequest(
+      "multi-level subdomain '\{host}' is not covered by '*.\{base}'",
     )
   }
 
   match label.find("--") {
     Some(idx) => {
       let rev_part = label.clamped_view(start=0, end=idx).to_owned()
-      let slug_part = label.clamped_view(start=idx + 2).to_owned()
+      let slug_part = label
+        .clamped_view(start=idx + 2, end=label.length())
+        .to_owned()
       let seq_str = if rev_part.has_prefix("rev") {
-        rev_part.clamped_view(start=3).to_owned()
+        rev_part.clamped_view(start=3, end=rev_part.length()).to_owned()
       } else if rev_part.has_prefix("r") {
-        rev_part.clamped_view(start=1).to_owned()
+        rev_part.clamped_view(start=1, end=rev_part.length()).to_owned()
       } else {
-        return Err(
-          CercisError::bad_request(
-            "invalid preview prefix '\{rev_part}': expected 'rev<seq>--<slug>'",
-          ),
+        raise BadRequest(
+          "invalid preview prefix '\{rev_part}': expected 'rev<seq>--<slug>'",
         )
       }
       let seq = match parse_positive_int(seq_str) {
         Some(n) => n
-        None =>
-          return Err(
-            CercisError::bad_request("invalid revision sequence '\{rev_part}'"),
-          )
+        None => raise BadRequest("invalid revision sequence '\{rev_part}'")
       }
-      match validate_app_slug(slug_part) {
-        Err(e) => Err(e)
-        Ok(_) => Ok(RevisionPreview(slug_part, seq))
-      }
+      validate_app_slug(slug_part)
+      RevisionPreview(slug_part, seq)
     }
-    None =>
-      match validate_app_slug(label) {
-        Err(e) => Err(e)
-        Ok(_) => Ok(ActiveApp(label))
-      }
+    None => {
+      validate_app_slug(label)
+      ActiveApp(label)
+    }
   }
 }
 
 ///|
 /// Parse human schedule intervals (`"30s"`, `"5m"`, `"1h"`, `"24h"`, `"7d"`). Minimum 30s.
-pub fn parse_interval_secs(raw : String) -> Result[Int, CercisError] {
+pub fn parse_interval_secs(raw : String) -> Int32 raise CercisError {
   let s = raw.trim().to_owned().to_lower()
   if s.is_empty() {
-    return Err(CercisError::bad_request("schedule interval cannot be empty"))
+    raise BadRequest("schedule interval cannot be empty")
   }
   let (num_str, mult) = if s.has_suffix("s") {
     (s.clamped_view(start=0, end=s.length() - 1).to_owned(), 1)
@@ -177,21 +162,17 @@ pub fn parse_interval_secs(raw : String) -> Result[Int, CercisError] {
   let n = match parse_positive_int(num_str) {
     Some(v) => v
     None =>
-      return Err(
-        CercisError::bad_request(
-          "invalid schedule interval '\{raw}': use e.g. '60s', '5m', '1h', '24h'",
-        ),
+      raise BadRequest(
+        "invalid schedule interval '\{raw}': use e.g. '60s', '5m', '1h', '24h'",
       )
   }
   let secs = n * mult
   if secs < 30 {
-    return Err(
-      CercisError::bad_request(
-        "schedule interval '\{raw}' (\{secs}s) is too frequent; minimum is 30s",
-      ),
+    raise BadRequest(
+      "schedule interval '\{raw}' (\{secs}s) is too frequent; minimum is 30s",
     )
   }
-  Ok(secs)
+  secs
 }
 
 ///|
@@ -201,7 +182,6 @@ pub fn is_read_only_sql(sql : String) -> Bool {
   if trimmed.is_empty() {
     return false
   }
-  // Reject multi-statement smuggling via semicolons followed by non-whitespace.
   let parts : Array[String] = trimmed
     .split(";")
     .map(fn(v) { v.trim().to_owned() })
@@ -214,11 +194,13 @@ pub fn is_read_only_sql(sql : String) -> Bool {
   stmt.has_prefix("select ") ||
   stmt.has_prefix("pragma ") ||
   stmt.has_prefix("explain ") ||
-  (stmt.has_prefix("with ") &&
-  !stmt.contains("insert ") &&
-  !stmt.contains("update ") &&
-  !stmt.contains("delete ") &&
-  !stmt.contains("drop "))
+  (
+    stmt.has_prefix("with ") &&
+    !stmt.contains("insert ") &&
+    !stmt.contains("update ") &&
+    !stmt.contains("delete ") &&
+    !stmt.contains("drop ")
+  )
 }
 
 ///|
