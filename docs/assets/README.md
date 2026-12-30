@@ -6,8 +6,8 @@
 
 | 角色 | Hex | 说明 |
 | --- | --- | --- |
-| Cercis Rose（紫荆红） | `#DB2777` | 左侧主耳与强调色 |
-| MoonBit Violet（月紫） | `#9333EA` | 右侧副耳与技术主色 |
+| Cercis Coral Red（亮暖红） | `#F44E5C` | 左侧主耳与强调色 |
+| Calcit Blue（浅靛蓝） | `#7B8CFF` | 右侧副耳与技术主色（黑白底均清晰） |
 | AI Star Gold（星芒金） | `#FACC15` | 右上四角星芒 |
 | Dark Badge Surface | `#18122B` | 深色应用图标底色 |
 
@@ -29,6 +29,7 @@
 | 传统多尺寸 Favicon | `icons/favicon.ico` | 16 / 32 / 48 px 合集 |
 | 浅色应用图标（头像 / 桌面） | `icons/app-icon-light-{256,512,1024}.png` | 256, 512, 1024 px |
 | 深色应用图标（头像 / 容器） | `icons/app-icon-dark-{256,512,1024}.png` | 256, 512, 1024 px |
+| GitHub 仓库分享图（英文） | `social-preview.png` | 1280 × 640 px |
 
 ## 重新导出
 
