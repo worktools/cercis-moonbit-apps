@@ -1,0 +1,30 @@
+{
+  "app": {
+    "slug": "notes",
+    "name": "MoonBit Full-Stack Notes",
+    "api_prefix": "/api/"
+  },
+  "build": {
+    "frontend_dir": "dist",
+    "wasm_cmd": "cd backend && moon build --target wasm",
+    "wasm_file": "backend/_build/wasm/release/build/notes_api.wasm",
+    "migrations_dir": "migrations"
+  },
+  "test": {
+    "health_path": "/api/health",
+    "expect_status": 200
+  },
+  "auth": {
+    "mode": "cercis_users",
+    "allow_signup": true,
+    "protect_api": "optional"
+  },
+  "schedules": [
+    {
+      "name": "health-ping",
+      "every": "1h",
+      "path": "/api/health",
+      "method": "GET"
+    }
+  ]
+}

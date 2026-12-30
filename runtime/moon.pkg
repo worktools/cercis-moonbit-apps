@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "worktools/cercis_moonbit_apps/core",
+}
+
+supported_targets = "native"

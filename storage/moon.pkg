@@ -1,0 +1,21 @@
+import {
+  "daqing/sqlite",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "worktools/cercis_moonbit_apps/core",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native"
+
+pkgtype(
+  kind: "library",
+)
+
+options(
+  link: { "native": { "cc-link-flags": "-lsqlite3" } },
+)

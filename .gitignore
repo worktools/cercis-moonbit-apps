@@ -1,0 +1,9 @@
+_build/
+.mooncakes/
+.cercis-data/
+.cercis-dev/
+web/dist/
+web/node_modules/
+*.db-wal
+*.db-shm
+.DS_Store

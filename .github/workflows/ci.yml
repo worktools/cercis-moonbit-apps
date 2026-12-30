@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SQLite3 dev library
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Run native tests & build server + CLI
+        run: |
+          moon update
+          moon test --target native
+          moon build --target native --release cmd/server
+          moon build --target native --release cmd/cli
+      - name: Build respo.mbt Web Console (JS target)
+        run: |
+          cd web
+          moon update
+          moon build --target js --release
+      - name: Build MoonBit WASI example (Wasm target)
+        run: |
+          cd examples/moonbit-fullstack-notes/backend
+          moon build --target wasm --release

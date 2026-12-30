@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "wasm"
+
+pkgtype(
+  kind: "executable",
+)

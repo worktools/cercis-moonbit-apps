@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MoonBit Full-Stack Notes · Cercis</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; padding: 24px; }
+    .card { max-width: 640px; margin: 20px auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    a.btn { padding: 6px 12px; border-radius: 8px; background: #eff6ff; color: #1d4ed8; text-decoration: none; font-size: 13px; font-weight: 600; }
+    pre { background: #f1f5f9; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">MoonBit Full-Stack Notes</h2>
+      <a class="btn" href="/_cercis/auth/ui?next=/">账号中心 / 登录</a>
+    </div>
+    <p style="color:#64748b;font-size:13px">Static Frontend + MoonBit WASI Backend + SQLite CoW DB</p>
+    <pre id="out">Loading /api/health ...</pre>
+  </div>
+  <script>
+    window.addEventListener("error", (e) => {
+      fetch("/_cercis/telemetry/error", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: String(e.message || e), path: location.pathname })
+      }).catch(() => {});
+    });
+    const tok = localStorage.getItem("cercis_app_token");
+    const hdrs = tok ? { Authorization: "Bearer " + tok } : {};
+    fetch("/api/health", { headers: hdrs })
+      .then(r => r.json())
+      .then(d => { document.getElementById("out").textContent = JSON.stringify(d, null, 2); })
+      .catch(e => { document.getElementById("out").textContent = String(e); });
+  </script>
+</body>
+</html>

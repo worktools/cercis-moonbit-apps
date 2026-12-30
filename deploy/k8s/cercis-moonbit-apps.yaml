@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cercis-moonbit-apps
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cercis-moonbit-apps
+  namespace: cercis-moonbit-apps
+spec:
+  serviceName: cercis-moonbit-apps
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cercis-moonbit-apps
+  template:
+    metadata:
+      labels:
+        app: cercis-moonbit-apps
+    spec:
+      containers:
+        - name: cercis-server
+          image: ghcr.io/worktools/cercis-moonbit-apps:latest
+          imagePullPolicy: Always
+          args:
+            - "--listen=0.0.0.0:7900"
+            - "--base-domain=apps.example.com"
+            - "--console-hosts=cercis.example.com,apps.example.com"
+            - "--public-scheme=https"
+            - "--data-dir=/var/lib/cercis"
+            - "--web-dist=/opt/cercis/web-dist"
+          env:
+            - name: CERCIS_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cercis-moonbit-secrets
+                  key: CERCIS_MASTER_KEY
+          ports:
+            - name: http
+              containerPort: 7900
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 7900
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/cercis
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cercis-moonbit-apps
+  namespace: cercis-moonbit-apps
+spec:
+  selector:
+    app: cercis-moonbit-apps
+  ports:
+    - name: http
+      port: 7900
+      targetPort: 7900

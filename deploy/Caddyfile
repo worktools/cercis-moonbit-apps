@@ -1,0 +1,19 @@
+# Caddy reverse proxy with On-Demand TLS for Cercis MoonBit Apps
+# Routes `cercis.<domain>` (console) and `*.apps.<domain>` (prod + rev<seq>--<slug> previews)
+# to the single-port MoonBit native `cercis-server`.
+
+{
+  on_demand_tls {
+    ask http://cercis-moonbit-apps:7900/api/v1/tls-ask
+  }
+}
+
+cercis.example.com, apps.example.com, *.apps.example.com {
+  tls {
+    on_demand
+  }
+  reverse_proxy cercis-moonbit-apps:7900 {
+    header_up Host {http.request.host}
+    header_up X-Forwarded-Proto {http.request.scheme}
+  }
+}
