@@ -23,7 +23,7 @@ RUN moon update \
 # 2. Build respo.mbt JS web console
 RUN cd web && moon update && moon build --target js --release \
     && mkdir -p dist \
-    && cp index.html dist/index.html \
+    && cp index.html favicon.svg favicon.ico apple-touch-icon.png dist/ \
     && mkdir -p dist/_build/js/release/build/src \
     && cp _build/js/release/build/src/src.js dist/_build/js/release/build/src/src.js
 

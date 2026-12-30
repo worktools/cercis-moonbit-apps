@@ -1,3 +1,5 @@
+<p align="center"><img src="./docs/assets/logo.svg" alt="Cercis MoonBit logo" width="120" /></p>
+
 # Cercis MoonBit Apps (`cercis-moonbit-apps`)
 
 [English](./README.md) | [简体中文](./README.zh-CN.md)

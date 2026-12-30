@@ -135,6 +135,8 @@ pub fn guess_content_type(path : String) -> String {
     "image/svg+xml"
   } else if lower.has_suffix(".png") {
     "image/png"
+  } else if lower.has_suffix(".ico") {
+    "image/x-icon"
   } else if lower.has_suffix(".wasm") {
     "application/wasm"
   } else {
