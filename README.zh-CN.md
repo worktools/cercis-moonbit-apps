@@ -126,16 +126,13 @@ cercis doctor notes
 ## Docker 与 Kubernetes 部署
 
 ```bash
-# 本地构建镜像（或直接拉取 ghcr.io/worktools/cercis-moonbit-apps:latest）
-docker build -t cercis-moonbit-apps:local .
-
-docker run --rm -p 7900:7900 \
-  -e CERCIS_MASTER_KEY="$(openssl rand -hex 32)" \
-  -v "$(pwd)/data:/var/lib/cercis" \
-  cercis-moonbit-apps:local
+# 使用 Docker Compose 一键试用（自动拉取 ghcr.io/worktools/cercis-moonbit-apps:latest）
+cp deploy/.env.example deploy/.env
+# 将 deploy/.env 中的 CERCIS_MASTER_KEY 替换为 openssl rand -hex 32 生成的随机密钥
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 ```
 
-关于泛域名 DNS（`*.apps.example.com`）、Caddy On-Demand TLS（`/api/v1/tls-ask`）与 Kubernetes / k3s 部署细节，请参阅：
+关于单容器 `docker run`、泛域名 DNS（`*.apps.example.com`）、Caddy On-Demand TLS（`/api/v1/tls-ask`）与 Kubernetes / k3s（`deploy/k8s/cercis-moonbit-apps.yaml`）部署细节，请参阅：
 
 - [架构设计说明 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)
 - [生产部署指南 (`docs/DEPLOYMENT.md`)](./docs/DEPLOYMENT.md)

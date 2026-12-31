@@ -52,8 +52,10 @@ cercis-moonbit-apps/
 ├── examples/
 │   └── moonbit-fullstack-notes/  # Full-stack MoonBit WASI (`--target wasm`) example application
 ├── deploy/
-│   ├── caddy/Caddyfile           # Caddy reverse proxy with On-Demand Wildcard TLS (`/api/v1/tls-ask`)
-│   └── k8s/cercis-moonbit.yaml   # Kubernetes / k3s Stateful Deployment + PVC + Service
+│   ├── Caddyfile                 # Caddy reverse proxy with On-Demand Wildcard TLS (`/api/v1/tls-ask`)
+│   ├── docker-compose.yml        # Single-container Docker Compose quick start
+│   ├── .env.example              # Environment template for Docker Compose
+│   └── k8s/cercis-moonbit-apps.yaml # Kubernetes / k3s StatefulSet + PVC + Service
 ├── docs/
 │   ├── ARCHITECTURE.md           # Deep dive: SQLite CoW, WASI contract, per-app auth
 │   └── DEPLOYMENT.md             # Docker, Wildcard DNS, k3s & Caddy production guide
@@ -198,16 +200,13 @@ cercis doctor notes
 ## Docker & Kubernetes Deployment
 
 ```bash
-# Build container locally (or pull ghcr.io/worktools/cercis-moonbit-apps:latest)
-docker build -t cercis-moonbit-apps:local .
-
-docker run --rm -p 7900:7900 \
-  -e CERCIS_MASTER_KEY="$(openssl rand -hex 32)" \
-  -v "$(pwd)/data:/var/lib/cercis" \
-  cercis-moonbit-apps:local
+# Quick start with Docker Compose (pulls ghcr.io/worktools/cercis-moonbit-apps:latest)
+cp deploy/.env.example deploy/.env
+# Set CERCIS_MASTER_KEY in deploy/.env (e.g. openssl rand -hex 32)
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 ```
 
-For production wildcard DNS (`*.apps.example.com`), Caddy On-Demand TLS (`/api/v1/tls-ask`), and Kubernetes / k3s manifests (`deploy/k8s/cercis-moonbit.yaml`), see:
+For single `docker run`, wildcard DNS (`*.apps.example.com`), Caddy On-Demand TLS (`/api/v1/tls-ask`), and Kubernetes / k3s manifests (`deploy/k8s/cercis-moonbit-apps.yaml`), see:
 
 - [Architecture Guide (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)
 - [Deployment Guide (`docs/DEPLOYMENT.md`)](./docs/DEPLOYMENT.md)

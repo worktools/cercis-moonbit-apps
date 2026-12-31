@@ -1,0 +1,22 @@
+# Cercis MoonBit Apps — Single-Container Docker Compose Quick Start
+# Copy deploy/.env.example to deploy/.env, set CERCIS_MASTER_KEY, then run:
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+
+services:
+  cercis-moonbit:
+    image: ${CERCIS_IMAGE:-ghcr.io/worktools/cercis-moonbit-apps:latest}
+    command:
+      - --listen=0.0.0.0:7900
+      - --base-domain=${CERCIS_BASE_DOMAIN:-apps.localhost}
+      - --console-hosts=${CERCIS_CONSOLE_HOSTS:-cercis.localhost,localhost,127.0.0.1}
+      - --public-scheme=${CERCIS_PUBLIC_SCHEME:-http}
+      - --data-dir=/var/lib/cercis
+      - --web-dist=/opt/cercis/web-dist
+    environment:
+      CERCIS_MASTER_KEY: ${CERCIS_MASTER_KEY:?set CERCIS_MASTER_KEY in deploy/.env}
+      CERCIS_ALLOW_OPEN_REGISTRATION: ${CERCIS_ALLOW_OPEN_REGISTRATION:-false}
+    ports:
+      - "${CERCIS_HOST_PORT:-7900}:7900"
+    volumes:
+      - ${CERCIS_DATA_DIR:-./cercis-data}:/var/lib/cercis
+    restart: unless-stopped
